@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fyrvakt</title>
+  <meta name="description" content="Stand in a small boat off the Norwegian coast at night, among the real lights.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1 class="visually-hidden">Fyrvakt</h1>
+    <canvas id="view" role="img" aria-label="Night view from the boat. The lights in sight are listed in the Lights panel."></canvas>
+
+    <aside id="panel" aria-labelledby="count" hidden>
+      <h2 id="count">Lights in sight</h2>
+      <ul id="lights" role="list"></ul>
+    </aside>
+
+    <canvas id="chart" role="img" aria-label="Chart with the boat and the lights. Click open water to move the boat."></canvas>
+
+    <p id="message" role="status"></p>
+
+    <div id="helm">
+      <dl>
+        <div><dt>Heading</dt><dd id="heading"></dd></div>
+        <div><dt>Speed</dt><dd id="speed"></dd></div>
+        <div><dt>Position</dt><dd id="position"></dd></div>
+      </dl>
+      <div class="group">
+        <button type="button" id="port">Port</button>
+        <button type="button" id="starboard">Starboard</button>
+        <button type="button" id="slower">Slower</button>
+        <button type="button" id="faster">Faster</button>
+      </div>
+      <div class="group">
+        <button type="button" id="binoculars" aria-pressed="false">Binoculars</button>
+        <button type="button" id="names" aria-pressed="false">Names</button>
+        <button type="button" id="list" aria-pressed="false">Lights</button>
+        <button type="button" id="map" aria-pressed="true">Chart</button>
+        <button type="button" id="pause">Pause</button>
+        <button type="button" id="help">Help</button>
+      </div>
+      <div class="group">
+        <label for="place">Start from</label>
+        <select id="place"></select>
+        <label for="visibility">Visibility</label>
+        <input id="visibility" type="range" min="1" max="30" value="20">
+        <output id="visibilityValue" for="visibility">20 nm</output>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="about" aria-labelledby="aboutTitle">
+    <h2 id="aboutTitle">Fyrvakt</h2>
+    <p>You are in a small open boat, eyes three metres above the water. Each light is a real one, in its true direction, with its own pattern. Sail, and colours change as you cross from one sector to the next.</p>
+    <table>
+      <caption class="visually-hidden">Keys</caption>
+      <tbody>
+        <tr><th scope="row">Arrow left, right</th><td>Steer</td></tr>
+        <tr><th scope="row">Arrow up, down</th><td>Faster, slower</td></tr>
+        <tr><th scope="row">Drag</th><td>Look around</td></tr>
+        <tr><th scope="row">Scroll, or B</th><td>Binoculars</td></tr>
+        <tr><th scope="row">Click a light</th><td>Name it</td></tr>
+        <tr><th scope="row">N, L, M, P</th><td>All names, list, chart, pause</td></tr>
+        <tr><th scope="row">Click the chart</th><td>Move the boat there</td></tr>
+      </tbody>
+    </table>
+    <h3>What is real and what is not</h3>
+    <p>Positions, colours, sectors, heights, ranges and rhythms come from OpenStreetMap. The land outline comes from a height model with 90 metre cells, so small skerries are missing. Lights blink at the right rhythm, but when each cycle starts is made up. Values missing from the data are assumed, and the Lights panel says which. Not for navigation.</p>
+    <p class="credit">Light data © OpenStreetMap contributors, ODbL. Terrain tiles by Mapzen (Tilezen Joerd): Norway terrain data © Kartverket; Europe terrain data produced using Copernicus data and information funded by the European Union, EU-DEM layers; ETOPO1 from the U.S. National Oceanic and Atmospheric Administration; SRTM and GMTED2010 courtesy of the U.S. Geological Survey.</p>
+    <form method="dialog"><button>Back to the boat</button></form>
+  </dialog>
+
+  <script src="data/lights.js"></script>
+  <script src="data/terrain.js"></script>
+  <script src="src/fyr.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>
