@@ -4,8 +4,9 @@
 
   const EYE = 3; // metres above the water, standing in a small open boat
   const SPEEDS = [0, 5, 12, 25, 60]; // knots
-  const WIDE = 76;
+  const wide = () => (innerWidth < innerHeight ? 50 : 76); // a tall screen shows more sky instead
   const BINOCULARS = 8;
+  const MAX_TILT = 90; // on the scale of the view, which is stretched upwards: a height of 67 degrees
   const COLOUR = { w: [255, 238, 205], r: [255, 62, 44], g: [60, 255, 160], y: [255, 205, 60] };
   const COLOUR_NAME = { w: 'white', r: 'red', g: 'green', y: 'yellow' };
   const PLACES = [
@@ -18,11 +19,13 @@
 
   const lights = FYR_LIGHTS;
   const terrain = { ...FYR_TERRAIN, grid: await inflate(FYR_TERRAIN.data) };
+  await SkyView.load();
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   const boat = { lat: 0, lon: 0, heading: 0, speed: 0 };
   let look = 0; // degrees relative to the bow
-  let fov = WIDE;
+  let tilt = 0; // how far up
+  let fov = wide();
   let visibility = 20;
   let names = false;
   let paused = false;
@@ -53,6 +56,7 @@
     if (p.heading !== undefined) {
       boat.heading = p.heading;
       look = 0;
+      tilt = 0;
     }
     boat.speed = 0;
     landAt = null;
@@ -99,27 +103,17 @@
     const facing = wrap360(boat.heading + look);
     const seaTime = calm.matches ? 0 : t;
     const bob = calm.matches ? 0 : (Math.sin(t * 0.9) * 0.1 + Math.sin(t * 0.53 + 1) * 0.13) * Math.min(pxPerDeg, 60);
-    const level = H * 0.54 + bob;
+    const level = H * 0.54 + bob + tilt * pxPerDeg;
     const X = (bearing) => W / 2 + wrap180(bearing - facing) * pxPerDeg;
     const Y = (angle) => level - (angle / RAD) * pxPerDeg;
     const horizon = Y(Fyr.horizonDip(EYE));
 
-    const sky = ctx.createLinearGradient(0, 0, 0, horizon);
-    sky.addColorStop(0, '#04060c');
-    sky.addColorStop(0.7, '#0a101b');
-    sky.addColorStop(1, '#152031');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, W, horizon + 1);
-
+    const v = { W, H, facing, fov, pxPerDeg, level, horizon, t: seaTime, still: calm.matches };
+    SkyView.back(ctx, v);
     drawLand(facing, pxPerDeg, Y, horizon);
-
-    const sea = ctx.createLinearGradient(0, horizon, 0, H);
-    sea.addColorStop(0, '#0d1622');
-    sea.addColorStop(0.12, '#080e17');
-    sea.addColorStop(1, '#020409');
-    ctx.fillStyle = sea;
-    ctx.fillRect(0, horizon, W, H - horizon);
+    SkyView.sea(ctx, v);
     drawWaves(facing, pxPerDeg, horizon, seaTime);
+    SkyView.glitter(ctx, v);
 
     const shown = [];
     ctx.globalCompositeOperation = 'lighter';
@@ -135,6 +129,7 @@
 
     drawBow(X, Y);
     if (fov < 20) drawEyepiece();
+    if (names) SkyView.labels(ctx, v);
     drawLabels(shown);
     drawCompass(facing, pxPerDeg);
     return shown;
@@ -144,7 +139,7 @@
     if (!land) return;
     const rays = land[0].length;
     const perDeg = rays / 360;
-    const shades = ['#04070c', '#080d15', '#0d1520'];
+    const shades = SkyView.land;
     for (let band = land.length - 1; band >= 0; band--) {
       const outline = land[band];
       ctx.fillStyle = shades[band];
@@ -163,6 +158,7 @@
   }
 
   function drawWaves(facing, pxPerDeg, horizon, t) {
+    if (horizon >= H) return;
     const rows = 30;
     const cell = 2 ** Math.round(Math.log2(fov / 16));
     ctx.lineCap = 'round';
@@ -255,6 +251,7 @@
       ctx.moveTo(x, y - 8);
       ctx.lineTo(x, ly + 18);
       ctx.stroke();
+      SkyView.plate(ctx, x - half, ly - 14, half * 2, 34);
       ctx.fillStyle = s.light === selected ? '#ffd9cc' : '#ff9b80';
       ctx.fillText(title, x, ly);
       ctx.fillStyle = '#c9705a';
@@ -263,6 +260,7 @@
   }
 
   function drawCompass(facing, pxPerDeg) {
+    SkyView.plate(ctx, 0, 0, W, 38);
     const step = fov > 30 ? 10 : fov > 12 ? 5 : 1;
     ctx.font = '12px system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -411,15 +409,15 @@
     const s = sight.find((v) => v.light.id === id);
     if (!s) return;
     selected = selected === s.light ? null : s.light;
-    if (selected) look = wrap180(s.bearing - boat.heading);
+    if (selected) turnTo(s.bearing);
     fillList();
   });
 
   let sayTimer;
-  function say(text) {
+  function say(text, seconds = 5) {
     $('message').textContent = text;
     clearTimeout(sayTimer);
-    sayTimer = setTimeout(() => { $('message').textContent = ''; }, 5000);
+    sayTimer = setTimeout(() => { $('message').textContent = ''; }, seconds * 1000);
   }
 
   function showSpeed() {
@@ -451,7 +449,7 @@
   const actions = {
     faster: () => throttle(1),
     slower: () => throttle(-1),
-    binoculars: () => { fov = press('binoculars', fov > 20) ? BINOCULARS : WIDE; },
+    binoculars: () => { fov = press('binoculars', fov > 20) ? BINOCULARS : wide(); },
     names: () => { names = press('names', !names); },
     list: () => { $('panel').hidden = !press('list', $('panel').hidden); fillList(); },
     map: () => { chart.hidden = !press('map', chart.hidden); },
@@ -463,18 +461,24 @@
   const KEYS = { b: 'binoculars', n: 'names', l: 'list', m: 'map', p: 'pause', h: 'help' };
   const STEER = { ArrowLeft: 'port', a: 'port', ArrowRight: 'starboard', d: 'starboard' };
   const THROTTLE = { ArrowUp: 1, w: 1, ArrowDown: -1, s: -1 };
+  const LOOK = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }; // with Shift
 
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || $('about').open) return;
     if (e.target.matches('select, input')) return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (STEER[key]) held.add(STEER[key]);
+    if (e.shiftKey && LOOK[key]) held.add(LOOK[key]);
+    else if (STEER[key]) held.add(STEER[key]);
     else if (THROTTLE[key]) { if (!e.repeat) throttle(THROTTLE[key]); }
     else if (KEYS[key]) { if (!e.repeat) actions[KEYS[key]](); }
     else return;
     e.preventDefault();
   });
-  addEventListener('keyup', (e) => held.delete(STEER[e.key.length === 1 ? e.key.toLowerCase() : e.key]));
+  addEventListener('keyup', (e) => {
+    held.delete(STEER[e.key.length === 1 ? e.key.toLowerCase() : e.key]);
+    if (e.key === 'Shift') for (const way of Object.values(LOOK)) held.delete(way);
+    else held.delete(LOOK[e.key]);
+  });
   addEventListener('blur', () => held.clear());
 
   for (const side of ['port', 'starboard']) {
@@ -487,18 +491,44 @@
     });
   }
 
+  function zoom(degrees) {
+    fov = Math.max(4, Math.min(100, degrees));
+    press('binoculars', fov < 20);
+  }
+  const lift = (degrees) => { tilt = Math.max(0, Math.min(MAX_TILT, degrees)); };
+
+  // One finger, or the mouse, looks around. Two fingers zoom.
+  const DEAD_ZONE = 14; // pixels: a sideways drag that wavers does not lift the eyes
+  const fingers = new Map();
   let drag = null;
+  let pinch = null;
   let onScreen = [];
+  const spread = () => {
+    const [a, b] = [...fingers.values()];
+    return Math.max(10, Math.hypot(a.x - b.x, a.y - b.y));
+  };
   view.addEventListener('pointerdown', (e) => {
     view.setPointerCapture(e.pointerId);
-    drag = { x: e.clientX, look, moved: false };
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    drag = fingers.size === 1 ? { x: e.clientX, y: e.clientY, look, tilt, moved: false } : null;
+    pinch = fingers.size === 2 ? { fov, spread: spread() } : null;
   });
   view.addEventListener('pointermove', (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch) zoom((pinch.fov * pinch.spread) / spread());
     if (!drag) return;
     const dx = e.clientX - drag.x;
-    if (Math.abs(dx) > 4) drag.moved = true;
+    const dy = e.clientY - drag.y;
+    if (Math.hypot(dx, dy) > 4) drag.moved = true;
     look = wrap180(drag.look - (dx * fov) / W);
+    lift(drag.tilt + (Math.sign(dy) * Math.max(0, Math.abs(dy) - DEAD_ZONE) * fov) / W);
   });
+  const letGo = (e) => {
+    fingers.delete(e.pointerId);
+    pinch = null;
+    drag = null;
+  };
   view.addEventListener('pointerup', (e) => {
     if (drag && !drag.moved) {
       const near = onScreen
@@ -507,13 +537,12 @@
       selected = near && near.d < 40 ? near.s.light : null;
       fillList();
     }
-    drag = null;
+    letGo(e);
   });
-  view.addEventListener('pointercancel', () => { drag = null; });
+  view.addEventListener('pointercancel', letGo);
   view.addEventListener('wheel', (e) => {
     e.preventDefault();
-    fov = Math.max(4, Math.min(100, fov * Math.exp(e.deltaY * 0.0012)));
-    press('binoculars', fov < 20);
+    zoom(fov * Math.exp(e.deltaY * 0.0012));
   }, { passive: false });
 
   $('visibility').addEventListener('input', (e) => {
@@ -530,6 +559,9 @@
   function sail(dt) {
     const turn = (held.has('starboard') ? 1 : 0) - (held.has('port') ? 1 : 0);
     if (turn) boat.heading = wrap360(boat.heading + turn * 22 * dt);
+    const glance = (more, less) => ((held.has(more) ? 1 : 0) - (held.has(less) ? 1 : 0)) * fov * 0.5 * dt;
+    look = wrap180(look + glance('right', 'left'));
+    lift(tilt + glance('up', 'down'));
     if (!boat.speed) return;
     const next = Fyr.move(boat, boat.heading, SPEEDS[boat.speed] * (NM / 3600) * dt);
     if (isSea(next)) Object.assign(boat, next);
@@ -545,7 +577,11 @@
       land = Fyr.skyline(boat, EYE, terrain);
       landAt = { lat: boat.lat, lon: boat.lon };
     }
-    sight = Fyr.lightsInSight(boat, EYE, visibility, lights, terrain);
+    // The ranges hold for a dark night. A brighter sky drowns the weakest lights.
+    sight = Fyr.lightsInSight(boat, EYE, visibility, lights, terrain)
+      .map((s) => ({ ...s, ratio: s.ratio / SkyView.threshold(s.bearing) }))
+      .filter((s) => s.ratio >= 1)
+      .sort((a, b) => b.ratio - a.ratio);
     if (selected && !sight.some((s) => s.light === selected)) {
       say(`${selected.n || 'The light'} is out of sight.`);
       selected = null;
@@ -563,6 +599,7 @@
       sail(dt);
     }
     if (now >= sightDue) {
+      Controls.tick(clock, { boat, visibility, paused, speed: SPEEDS[boat.speed] });
       look360();
       sightDue = now + 500;
     }
@@ -571,9 +608,20 @@
     requestAnimationFrame(frame);
   }
 
-  addEventListener('resize', resize);
+  function turnTo(bearing, up = 0) {
+    look = wrap180(bearing - boat.heading);
+    lift(up);
+  }
+
+  let usual = wide();
+  addEventListener('resize', () => {
+    resize();
+    if (fov > 20 && usual !== wide()) fov = wide(); // the phone was turned
+    usual = wide();
+  });
   resize();
   goTo(PLACES[0]);
-  globalThis.fyrvakt = { boat, goTo, get sight() { return sight; } };
+  say(Controls.begin(boat, clock, () => { sightDue = 0; }), 12);
+  globalThis.fyrvakt = { boat, goTo, get sight() { return sight; }, get eyes() { return { look, tilt, fov }; }, turnTo };
   requestAnimationFrame(frame);
 })();
