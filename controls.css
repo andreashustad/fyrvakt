@@ -29,7 +29,7 @@ input[type="date"] {
 
 /* The bar has more rows in a narrow window: keep the list of lights above it. */
 @media (min-width: 701px) and (max-width: 1380px) { #panel { inset-block-end: 176px; } }
-@media (min-width: 701px) and (max-width: 1000px) { #panel { inset-block-end: 226px; } }
+@media (min-width: 701px) and (max-width: 1120px) { #panel { inset-block-end: 226px; } }
 
 /* A finger that holds a button must not select it, zoom, or open a menu. */
 #helm button {
