@@ -12,7 +12,9 @@ The first version covers the outer Oslofjord, from Stavern to the Koster islands
 
 ## Try it
 
-You need Python 3 and a modern browser. There is nothing to install or build.
+**Open https://andreashustad.github.io/fyrvakt/ in a browser.** A computer with a keyboard works best.
+
+To run it on your own machine, you need Python 3. There is nothing to install or build.
 
 1. Clone the repository and open a terminal in its folder.
 2. Run `python3 -m http.server 8791 --bind 127.0.0.1`.
