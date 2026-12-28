@@ -46,6 +46,7 @@ If it is day in Norway when you open the page, you start at the coming midnight,
 - **Sectors:** many lights show white, red or green depending on where you are. The colour changes at the bearing in the data.
 - **Sky:** 2080 stars, five planets, the sun and the moon stand where they do at the chosen time and place. The tests compare them with JPL Horizons and the US Naval Observatory: stars and moon are within 0.05 degree.
 - **Darkness:** the height of the sun and the moon decide how bright the sky is. A light must be stronger to be seen against a bright sky, by the formula of IALA Recommendation E-200-2.
+- **Water:** the sound is built from thousands of air bubbles that ring at the pitch their size gives them ([Minnaert's formula](https://gamma.cs.unc.edu/SoundingLiquids/soundingliquids.pdf)), with splashes and a hollow hull. The balance between low and high tones, and how much they flicker, was set by measuring field recordings of calm water from [Tromsø](https://archive.org/details/aporee_65135_75229), [Sveio](https://archive.org/details/aporee_14768_17226), [a boat in Estonia](https://archive.org/details/aporee_6706_8268) and five other places. No recording is played.
 
 ## What is real and what is not
 
@@ -61,7 +62,8 @@ If it is day in Norway when you open the page, you start at the coming midnight,
 | `src/fyr.js` | optics and geometry, without DOM |
 | `src/sky.js` | places and brightness in the sky, without DOM |
 | `src/skyview.js` | draws the sky, and its light on the water |
-| `src/sound.js` | sea, wind, engine and foghorn, with Web Audio |
+| `src/water.js` | the sounds of water and wind as numbers, without DOM |
+| `src/sound.js` | plays them, with engine and foghorn, with Web Audio |
 | `src/controls.js`, `controls.css` | time, sound and small screens |
 | `src/main.js` | drawing, chart and controls |
 | `data/` | lights, terrain and sky, ready to use |

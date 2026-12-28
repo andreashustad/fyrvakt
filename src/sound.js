@@ -1,31 +1,28 @@
-// The sound around the boat, made with Web Audio alone: sea, small waves against the hull,
-// wind, a soft engine, and a distant foghorn when it is thick. Nothing plays until the
-// visitor turns it on.
+// The sound around the boat, played with Web Audio: sea, small waves against the hull,
+// wind, a soft engine, and a distant foghorn when it is thick. The water itself is made in
+// water.js. Nothing plays until the visitor turns it on.
 (() => {
   const between = (a, b) => a + Math.random() * (b - a);
+  const AHEAD = 1.5; // seconds planned at a time; play() comes twice a second
 
   // Builds the instruments in an audio context. `play(t, state)` is called now and then and
   // plans the sounds of the next moments, so it also works in an OfflineAudioContext.
-  function orchestra(ctx) {
+  function orchestra(ctx, water = Water.all()) {
     const master = ctx.createGain();
     const limiter = ctx.createDynamicsCompressor();
+    // Only for the rare peak: as it comes from the browser it would press every wave flat.
+    limiter.threshold.value = -6;
+    limiter.knee.value = 4;
     master.gain.value = 0;
     master.connect(limiter).connect(ctx.destination);
 
-    // Two lengths of noise that do not fit together, so that no loop is heard.
-    const noise = (seconds, brown) => {
-      const buffer = ctx.createBuffer(1, seconds * ctx.sampleRate, ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      let last = 0;
-      for (let i = 0; i < data.length; i++) {
-        const white = Math.random() * 2 - 1;
-        last = brown ? (last + 0.02 * white) / 1.02 : white;
-        data[i] = brown ? last * 3.2 : white;
-      }
+    const recording = (...sides) => {
+      const buffer = ctx.createBuffer(sides.length, sides[0].length, Water.RATE);
+      sides.forEach((data, side) => buffer.copyToChannel(data, side));
       return buffer;
     };
-    const deep = noise(11, true);
-    const hiss = noise(7, false);
+    const laps = water.laps.map((data) => recording(data));
+    const gurgles = water.gurgles.map((data) => recording(data));
 
     const gain = (value, to = master) => { const g = ctx.createGain(); g.gain.value = value; g.connect(to); return g; };
     const filter = (type, frequency, q, to) => {
@@ -45,12 +42,13 @@
     };
 
     const sea = gain(0.3);
-    loop(deep, filter('lowpass', 420, 0.3, sea));
+    const seaTone = filter('lowpass', 2500, 0.3, sea); // a wave that comes near sounds brighter
+    loop(recording(...water.sea), seaTone);
     const wash = gain(0); // water along the hull, when the boat moves
-    loop(hiss, filter('bandpass', 900, 0.4, wash));
+    const surge = gain(0.4, wash); // it rushes when the bow meets a wave
+    loop(recording(...water.wash), surge);
     const wind = gain(0.03);
-    const windTone = filter('bandpass', 420, 0.9, wind);
-    loop(hiss, windTone);
+    loop(recording(...water.wind), wind);
 
     // A small diesel: a low tone that thumps.
     const engine = gain(0);
@@ -77,34 +75,31 @@
     const horn = gain(0.5);
     far.connect(filter('lowpass', 500, 0.3, horn));
 
-    // A wave slaps the hull: a burst of noise that falls in tone, and under it a hollow clop.
-    function slap(t) {
-      const loud = between(0.05, 0.16);
-      const length = between(0.5, 1.4);
-      const side = ctx.createStereoPanner();
-      side.pan.value = between(-0.7, 0.7);
-      side.connect(master);
-      const g = gain(0, side);
-      g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(loud, t + between(0.05, 0.2));
-      g.gain.exponentialRampToValueAtTime(0.0005, t + length);
-      const f = filter('bandpass', 700, 0.8, g);
-      f.frequency.setValueAtTime(between(600, 1100), t);
-      f.frequency.exponentialRampToValueAtTime(260, t + length);
+    // Any of the recordings, a little higher or lower each time, from one place around the boat.
+    function once(buffers, t, loud, pan) {
       const s = ctx.createBufferSource();
-      s.buffer = hiss;
-      s.connect(f);
-      s.start(t, between(0, 5), length);
+      const side = ctx.createStereoPanner();
+      s.buffer = buffers[Math.floor(Math.random() * buffers.length)];
+      s.playbackRate.value = between(0.8, 1.2);
+      side.pan.value = pan;
+      side.connect(master);
+      s.connect(gain(loud, side));
+      s.start(t);
       s.onended = () => side.disconnect();
-      const o = ctx.createOscillator();
-      const og = gain(0, side);
-      o.frequency.setValueAtTime(between(105, 150), t);
-      o.frequency.exponentialRampToValueAtTime(62, t + 0.22);
-      og.gain.setValueAtTime(loud * 0.8, t);
-      og.gain.exponentialRampToValueAtTime(0.0005, t + 0.3);
-      o.connect(og);
-      o.start(t);
-      o.stop(t + 0.32);
+    }
+
+    // One wave passes: the sea swells and falls, and a high wave slaps the hull on its way.
+    function wave(t, height, length) {
+      sea.gain.setTargetAtTime(0.5 + 1.1 * height, t, length * 0.22);
+      sea.gain.setTargetAtTime(0.45, t + length * 0.5, length * 0.25);
+      seaTone.frequency.setTargetAtTime(1900 + 2400 * height, t, length * 0.22);
+      seaTone.frequency.setTargetAtTime(1900, t + length * 0.5, length * 0.3);
+      surge.gain.setTargetAtTime(0.3 + height, t, length * 0.1);
+      surge.gain.setTargetAtTime(0.25, t + length * 0.4, length * 0.2);
+      const from = Math.random() < 0.5 ? -1 : 1;
+      if (Math.random() < 0.35 + height) once(laps, t + length * between(0.1, 0.35), 0.3 + 1.6 * height ** 1.5, from * between(0.2, 0.7));
+      if (Math.random() < height * 0.7) once(laps, t + length * between(0.4, 0.7), 0.2 + 0.9 * height, -from * between(0, 0.6));
+      if (Math.random() < 0.18) once(gurgles, t + length * between(0.4, 0.9), between(0.08, 0.3), between(-0.4, 0.4));
     }
 
     // Four seconds of low tone that sags at the end, as compressed air runs out.
@@ -127,23 +122,22 @@
       }
     }
 
-    let nextSlap = 0;
-    let nextSwell = 0;
+    let nextWave = 0;
     let nextGust = 0;
     let nextHorn = null;
+    // Waves come in groups: some high ones after each other, then a calm.
+    let group = Math.random();
 
     function play(t, { speed, visibility }) {
-      if (t >= nextSlap) {
-        slap(t + 0.05);
-        nextSlap = t + between(1.2, 4.5) / (1 + speed / 25);
-      }
-      if (t >= nextSwell) {
-        sea.gain.setTargetAtTime(between(0.2, 0.42), t, 1.8);
-        nextSwell = t + between(3, 7);
+      if (nextWave < t) nextWave = t + 0.05;
+      while (nextWave < t + AHEAD) {
+        const length = between(2.2, 4) / (1 + speed / 25);
+        group += between(0.1, 0.22);
+        wave(nextWave, (0.5 - 0.5 * Math.cos(2 * Math.PI * group)) * between(0.5, 1), length);
+        nextWave += length;
       }
       if (t >= nextGust) {
-        wind.gain.setTargetAtTime(between(0.012, 0.075), t, 3.5);
-        windTone.frequency.setTargetAtTime(between(280, 640), t, 4);
+        wind.gain.setTargetAtTime(between(0.03, 0.16), t, 3.5);
         nextGust = t + between(5, 12);
       }
       // Foghorns start when it is thick, here from 3 nautical miles.
@@ -159,7 +153,7 @@
       engineTone.frequency.setTargetAtTime(230 + speed * 4, t, 1);
       hum.frequency.setTargetAtTime(pitch, t, 1.1);
       knock.frequency.setTargetAtTime(pitch / 4, t, 1.1);
-      wash.gain.setTargetAtTime(Math.min(speed, 60) * 0.0016, t, 1.5);
+      wash.gain.setTargetAtTime(Math.min(speed, 40) * 0.035, t, 1.5);
     }
     return { play, master };
   }
@@ -177,7 +171,8 @@
     const sounding = on && !paused && !document.hidden;
     clearTimeout(resting);
     if (sounding) ctx.resume();
-    band.master.gain.setTargetAtTime(sounding ? volume ** 2 * 1.6 : 0, ctx.currentTime, sounding ? 0.4 : 0.06);
+    if (!band) return; // still being made
+    band.master.gain.setTargetAtTime(sounding ? volume ** 2 * 1.3 : 0, ctx.currentTime, sounding ? 0.4 : 0.06);
     if (!sounding) resting = setTimeout(() => ctx.suspend(), 400);
   }
 
@@ -192,14 +187,18 @@
       on = value;
       if (on && !ctx) {
         ctx = new AudioContext({ latencyHint: 'playback' });
-        band = orchestra(ctx);
+        // The water takes a second or two to make, so a worker does it while the picture goes on.
+        const maker = new Worker('src/water.js');
+        const start = (water) => { maker.terminate(); band = orchestra(ctx, water); apply(); };
+        maker.onmessage = ({ data }) => start(data);
+        maker.onerror = () => start();
       }
       apply();
     },
     setVolume(value) { volume = value; apply(); },
     tick(state) {
       if (state.paused !== paused) { paused = state.paused; apply(); }
-      if (ctx?.state === 'running') band.play(ctx.currentTime, state);
+      if (band && ctx.state === 'running') band.play(ctx.currentTime, state);
     },
   };
 })();
