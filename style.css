@@ -64,15 +64,49 @@ dd { margin: 0; color: var(--ink-strong); white-space: nowrap; }
 #heading, #speed { min-inline-size: 3.2em; }
 #position { min-inline-size: 13em; }
 
-#chart {
+#chartBox {
   position: fixed;
   inset: 48px 16px auto auto;
   inline-size: min(260px, 40vw);
-  aspect-ratio: 954 / 962;
+  display: grid;
+  gap: 6px;
+}
+#chartBox.big { inline-size: min(900px, 100vw - 32px); }
+#chart {
+  inline-size: 100%;
+  aspect-ratio: 1;
   border: 1px solid var(--line);
   border-radius: 4px;
   cursor: crosshair;
+  touch-action: none;
+  grid-area: 1 / 1;
 }
+/* On the chart, in its lower corner, opposite the scale. */
+#osm {
+  grid-area: 1 / 1;
+  place-self: end;
+  margin: 1px;
+  padding: 2px 6px;
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--panel);
+  border-start-start-radius: 4px;
+}
+#chartBox.big #chart { aspect-ratio: auto; block-size: calc(100vh - 270px); }
+#chartBox button { background: var(--panel); padding-inline: 8px; }
+#find {
+  font: inherit;
+  color: var(--ink-strong);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 5px 9px;
+  min-inline-size: 0;
+}
+#find::placeholder { color: var(--ink-dim); opacity: 1; }
+#found { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; background: var(--panel); }
+#found button { inline-size: 100%; text-align: start; display: flex; justify-content: space-between; gap: 10px; }
+#found span { color: var(--ink-dim); white-space: nowrap; }
 
 #panel {
   position: fixed;

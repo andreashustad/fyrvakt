@@ -14,19 +14,38 @@ What was changed: only stars that can rise on the Norwegian coast are kept, with
 
 What was changed: the picture is reduced to the brightness between the stars in cells of two degrees.
 
-## lights.js
+## Coverage
+
+The whole Norwegian coast, from the Swedish to the Russian border, up to 45 km (24 nautical miles) from the nearest Norwegian light. Swedish, Danish and Russian lights are there where they can be seen from that water. Svalbard, Jan Mayen, Bjørnøya, lights on lakes and platforms far out are not. The data was fetched on 27 and 28 December 2026.
+
+| File | What | Files | Size |
+|---|---|---|---|
+| `index.json` | which tiles there are, and how far off their lights can be seen | 1 | 6 kB |
+| `fine/` | heights in cells of 76 metres at 60 degrees north, and the coastline in pixels of 19 metres | 1360 | 21.5 MB |
+| `coarse/` | the highest point in cells of 305 metres, for land seen from far away | 193 | 3.1 MB |
+| `lights/` | 7632 lights with 20,542 sectors, 7337 of the lights Norwegian | 103 | 2.5 MB |
+| `overview.bin`, `names.bin` | the whole coast in one picture, and the names, for the chart | 2 | 0.3 MB |
+
+All tiles are pieces of one Web Mercator picture of the world, and neighbours share their edge cells. The `.bin` files are packed with zlib. A height `v` means `(v / 5)` squared metres, and 0 is sea. `src/coast.js` reads them.
+
+1084 lights have at least one assumed value: height 581, flash length 531, range 438, period 36, the strength between the flashes 7, and the width of a leading beam 3.
+
+## Lights: lights/ and names.bin
 
 Contains information from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, made available under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 
-This file is a derived database and is under the same licence. If you use it publicly, credit OpenStreetMap, and share your own changes to the data under the ODbL.
+These files are a derived database and are under the same licence. If you use them publicly, credit OpenStreetMap, and share your own changes to the data under the ODbL.
 
-What was changed: only lights in the area are kept, floodlights and duplicates are left out, rhythms are turned into lists of light and dark, and missing values are filled in and marked with `as`.
+What was changed: only lights in the area are kept, floodlights and duplicates are left out, rhythms are turned into lists of light and dark, heights that have lost their decimal point are divided by ten, and missing values are filled in. Whatever is assumed is marked with `as`.
 
-## terrain.js
+## Land: fine/, coarse/ and overview.bin
 
-Heights in a grid of 90 metres, made from the [terrain tiles](https://github.com/tilezen/joerd) of Mapzen (Tilezen Joerd). The project asks for these credits for the sources that can apply here:
+**The coastline** also comes from OpenStreetMap, by way of the [land polygons](https://osmdata.openstreetmap.de/data/land-polygons.html) of osmdata.openstreetmap.de. It decides what is sea and what is land in these files, so the ODbL above applies to them too.
+
+**The heights** are made from the [terrain tiles](https://github.com/tilezen/joerd) of Mapzen (Tilezen Joerd). The project asks for these credits for the sources that can apply here:
 
 - Norway terrain data © Kartverket
+- ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736
 - Europe terrain data produced using Copernicus data and information funded by the European Union, EU-DEM layers
 - Global ETOPO1 terrain data: U.S. National Oceanic and Atmospheric Administration
 - Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey

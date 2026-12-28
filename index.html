@@ -19,7 +19,19 @@
       <ul id="lights" role="list"></ul>
     </aside>
 
-    <canvas id="chart" role="img" aria-label="Chart with the boat and the lights. Click open water to move the boat."></canvas>
+    <section id="chartBox" aria-label="Chart">
+      <canvas id="chart" role="img" aria-label="Chart with the boat and the lights. Click open water to move the boat, drag to move the chart, scroll to zoom."></canvas>
+      <a id="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
+      <div class="group">
+        <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+        <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+        <button type="button" id="toBoat">Boat</button>
+        <button type="button" id="whole">Coast</button>
+        <button type="button" id="bigger" aria-pressed="false">Bigger</button>
+      </div>
+      <input type="search" id="find" placeholder="Find a light" aria-label="Find a light by name" autocomplete="off" spellcheck="false">
+      <ul id="found" role="list"></ul>
+    </section>
 
     <p id="message" role="status"></p>
 
@@ -86,22 +98,25 @@
         <tr><th scope="row">Click a light</th><td>Name it</td></tr>
         <tr><th scope="row">N, L, M, P</th><td>All names, list, chart, pause</td></tr>
         <tr><th scope="row">Click the chart</th><td>Move the boat there</td></tr>
+        <tr><th scope="row">Drag, scroll the chart</th><td>Move and zoom it: it covers the whole Norwegian coast</td></tr>
+        <tr><th scope="row">Find a light</th><td>Sail to a light by its name</td></tr>
         <tr><th scope="row">Night, Hour, Now</th><td>Choose the time of the sky, by Norwegian clocks</td></tr>
         <tr><th scope="row">Sound</th><td>Sea, wind and engine, and foghorns when the visibility is 3 nm or less</td></tr>
       </tbody>
     </table>
     <h3>What is real and what is not</h3>
-    <p>Positions, colours, sectors, heights, ranges and rhythms come from OpenStreetMap. The land outline comes from a height model with 90 metre cells, so small skerries are missing. Lights blink at the right rhythm, but when each cycle starts is made up. Values missing from the data are assumed, and the Lights panel says which. Not for navigation.</p>
+    <p>Positions, colours, sectors, heights, ranges and rhythms come from OpenStreetMap, and so does the coastline. The heights of the land come from a model in cells of about 76 metres, so peaks are a little rounded. There are no depths, bridges or tides: the boat floats wherever the map has sea. Lights blink at the right rhythm, but when each cycle starts is made up. Values missing from the data are assumed, and the Lights panel says which. Not for navigation.</p>
     <p>The stars, the planets, the moon and the sun stand where they do at that time and place. In daylight and twilight a light must be far stronger to be seen, so the weak ones are gone. There are no clouds.</p>
     <p class="credit">Stars from the HYG database by David Nash, CC BY-SA 4.0. Milky Way from Deep Star Maps, NASA/Goddard Space Flight Center Scientific Visualization Studio.</p>
-    <p class="credit">Light data © OpenStreetMap contributors, ODbL. Terrain tiles by Mapzen (Tilezen Joerd): Norway terrain data © Kartverket; Europe terrain data produced using Copernicus data and information funded by the European Union, EU-DEM layers; ETOPO1 from the U.S. National Oceanic and Atmospheric Administration; SRTM and GMTED2010 courtesy of the U.S. Geological Survey.</p>
+    <p class="credit">Lights and coastline © OpenStreetMap contributors, ODbL. Terrain tiles by Mapzen (Tilezen Joerd): Norway terrain data © Kartverket; ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736; Europe terrain data produced using Copernicus data and information funded by the European Union, EU-DEM layers; ETOPO1 from the U.S. National Oceanic and Atmospheric Administration; SRTM and GMTED2010 courtesy of the U.S. Geological Survey.</p>
     <form method="dialog"><button>Back to the boat</button></form>
   </dialog>
 
-  <script src="data/lights.js"></script>
-  <script src="data/terrain.js"></script>
   <script src="data/sky.js"></script>
+  <script src="src/places.js"></script>
   <script src="src/fyr.js"></script>
+  <script src="src/coast.js"></script>
+  <script src="src/chart.js"></script>
   <script src="src/sky.js"></script>
   <script src="src/skyview.js"></script>
   <script src="src/water.js"></script>

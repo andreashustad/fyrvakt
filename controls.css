@@ -101,10 +101,13 @@ input[type="date"] {
     max-block-size: calc(48dvh - 40px);
     overscroll-behavior: contain;
   }
-  #chart {
+  #chartBox {
     inset: 40px 8px auto auto;
-    inline-size: min(calc(100vw - 16px), 50dvh);
+    inline-size: min(calc(100vw - 16px), 46dvh);
   }
+  #bigger, #found li:nth-child(n + 6) { display: none; } /* no room */
+  #chartBox .group { flex-wrap: nowrap; }
+  #chartBox .group button { flex: 1; }
   dialog { padding: 18px 16px; }
 }
 
@@ -127,5 +130,13 @@ input[type="date"] {
     inline-size: min(300px, 45vw);
     max-block-size: calc(100dvh - 130px);
   }
-  #chart { inline-size: calc(100dvh - 130px); inset-inline-end: max(8px, env(safe-area-inset-right)); }
+  /* The chart keeps the height, and its buttons and the search stand beside it. */
+  #chartBox {
+    inset-inline-end: max(8px, env(safe-area-inset-right));
+    inline-size: auto;
+    grid-template: auto auto 1fr / 180px calc(100dvh - 130px);
+  }
+  #chart, #osm { grid-area: 1 / 2 / 4; }
+  #chartBox .group { flex-wrap: wrap; }
+  #found { align-self: start; max-block-size: calc(100dvh - 240px); overflow: auto; }
 }

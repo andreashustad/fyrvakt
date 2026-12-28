@@ -9,16 +9,14 @@
   const MAX_TILT = 90; // on the scale of the view, which is stretched upwards: a height of 67 degrees
   const COLOUR = { w: [255, 238, 205], r: [255, 62, 44], g: [60, 255, 160], y: [255, 205, 60] };
   const COLOUR_NAME = { w: 'white', r: 'red', g: 'green', y: 'yellow' };
-  const PLACES = [
-    { name: 'South-east of Færder', lat: 58.965, lon: 10.64, heading: 345 },
-    { name: 'Off Torbjørnskjær', lat: 58.955, lon: 10.8, heading: 350 },
-    { name: 'Outside Svenner', lat: 58.92, lon: 10.2, heading: 330 },
-    { name: 'Into the Oslofjord', lat: 59.2, lon: 10.6, heading: 0 },
-    { name: 'Hvaler approach', lat: 58.965, lon: 10.93, heading: 20 },
-  ];
+  const PLACES = FYR_PLACES.flatMap(([, places]) => places);
 
-  const lights = FYR_LIGHTS;
-  const terrain = { ...FYR_TERRAIN, grid: await inflate(FYR_TERRAIN.data) };
+  const coast = await Coast.open(read).catch(() => {
+    $('message').textContent = location.protocol === 'file:'
+      ? 'This page cannot read its chart straight from the disk. Start it with a web server, as the README shows.'
+      : 'The chart did not load. Check the connection, and reload the page.';
+  });
+  if (!coast) return;
   await SkyView.load();
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -33,23 +31,24 @@
   let sight = [];
   let land = null;
   let landAt = null;
+  let landVersion = -1;
+  let growing = null; // the next skyline, a few rays per frame
+  let travelling = false;
   let sightDue = 0;
   let clock = Date.now() / 1000;
   const held = new Set();
 
-  async function inflate(base64) {
-    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+  async function read(path) {
+    const answer = await fetch(`data/${path}`);
+    if (!answer.ok) throw new Error(`${path}: ${answer.status}`);
+    const body = path.endsWith('.bin') ? answer.body.pipeThrough(new DecompressionStream('deflate')) : answer.body;
+    return new Uint8Array(await new Response(body).arrayBuffer());
   }
 
   // Real lights are not synchronised, and their true phase is not published.
   const phase = (light) => (light.id % 9973) / 7.3;
 
-  const isSea = (p) => Fyr.heightAt(terrain, p.lat, p.lon) === 0
-    && p.lat > terrain.south + 0.01 && p.lat < terrain.north - 0.01
-    && p.lon > terrain.west + 0.02 && p.lon < terrain.east - 0.02;
-
+  const READING = 'Reading the chart.';
   function goTo(p) {
     boat.lat = p.lat;
     boat.lon = p.lon;
@@ -60,8 +59,15 @@
     }
     boat.speed = 0;
     landAt = null;
+    growing = null;
     sightDue = 0;
     showSpeed();
+    const slow = setTimeout(() => { if (!$('message').textContent) say(READING, 60); }, 400);
+    return coast.near(boat).finally(() => {
+      clearTimeout(slow);
+      sightDue = 0;
+      if ($('message').textContent === READING) say('');
+    });
   }
 
   // ---------- drawing ----------
@@ -287,69 +293,71 @@
 
   // ---------- chart ----------
 
-  const chart = $('chart');
-  const chartCtx = chart.getContext('2d');
-  const chartLand = new OffscreenCanvas(terrain.cols, terrain.rows);
-  {
-    const c = chartLand.getContext('2d');
-    const img = c.createImageData(terrain.cols, terrain.rows);
-    terrain.grid.forEach((v, i) => img.data.set(v ? [66 + Math.min(v / 3, 40), 26, 20, 255] : [14, 7, 8, 255], i * 4));
-    c.putImageData(img, 0, 0);
-  }
-
-  function drawChart() {
-    if (chart.hidden) return;
-    const dpr = Math.min(devicePixelRatio || 1, 2);
-    const w = chart.clientWidth;
-    const h = chart.clientHeight;
-    if (chart.width !== Math.round(w * dpr)) {
-      chart.width = Math.round(w * dpr);
-      chart.height = Math.round(h * dpr);
-    }
-    chartCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    chartCtx.drawImage(chartLand, 0, 0, w, h);
-    const px = (p) => [((p.lon - terrain.west) / (terrain.east - terrain.west)) * w,
-      ((terrain.north - p.lat) / (terrain.north - terrain.south)) * h];
-    chartCtx.fillStyle = 'rgba(255,150,120,0.45)';
-    for (const l of lights) {
-      const [x, y] = px(l);
-      chartCtx.fillRect(x - 0.6, y - 0.6, 1.2, 1.2);
-    }
-    for (const s of sight) {
-      const [x, y] = px(s.light);
-      chartCtx.fillStyle = `rgb(${COLOUR[s.sector.c]})`;
-      chartCtx.beginPath();
-      chartCtx.arc(x, y, s.light === selected ? 4 : 2, 0, 7);
-      chartCtx.fill();
-    }
-    const [bx, by] = px(boat);
-    const mid = (boat.heading + look - 90) * RAD;
-    const half = (fov / 2) * RAD;
-    chartCtx.fillStyle = 'rgba(255,190,160,0.13)';
-    chartCtx.beginPath();
-    chartCtx.moveTo(bx, by);
-    chartCtx.arc(bx, by, w * 0.3, mid - half, mid + half);
-    chartCtx.fill();
-    chartCtx.save();
-    chartCtx.translate(bx, by);
-    chartCtx.rotate(boat.heading * RAD);
-    chartCtx.fillStyle = '#ffe3d8';
-    chartCtx.beginPath();
-    chartCtx.moveTo(0, -7);
-    chartCtx.lineTo(4, 5);
-    chartCtx.lineTo(-4, 5);
-    chartCtx.fill();
-    chartCtx.restore();
-  }
-
-  chart.addEventListener('click', (e) => {
-    const p = {
-      lat: terrain.north - (e.offsetY / chart.clientHeight) * (terrain.north - terrain.south),
-      lon: terrain.west + (e.offsetX / chart.clientWidth) * (terrain.east - terrain.west),
-    };
-    if (isSea(p)) goTo(p);
-    else say('That is land, or the edge of the chart. Pick open water.');
+  const chartBox = $('chartBox');
+  const chart = Chart.create($('chart'), coast, read, async (p) => {
+    const what = await coast.look(p).catch(() => 'unknown');
+    if (what === 'sea') goTo(p);
+    else say({ land: 'That is land. Pick open water.', edge: 'That is outside the water you can sail here.' }[what] ?? NO_CHART);
   });
+  const NO_CHART = 'The chart for that water did not load. Check the connection.';
+
+  $('zoomIn').addEventListener('click', () => chart.zoom(1.6));
+  $('zoomOut').addEventListener('click', () => chart.zoom(1 / 1.6));
+  $('toBoat').addEventListener('click', () => chart.toBoat());
+  $('whole').addEventListener('click', () => chart.wholeCoast());
+  $('bigger').addEventListener('click', () => {
+    press('bigger', chartBox.classList.toggle('big'));
+  });
+
+  // Search. Names are fetched the first time the field is used.
+  const plain = (s) => s.toLowerCase().replaceAll('ø', 'o').replaceAll('æ', 'ae')
+    .normalize('NFD').replace(/\p{M}/gu, '');
+  $('find').addEventListener('input', async () => {
+    const names = await chart.loadNames().catch(() => null);
+    if (!names) {
+      say('The names of the lights did not load. Check the connection, and type again in a moment.');
+      return;
+    }
+    const wanted = plain($('find').value.trim());
+    // The list is sorted by range, so the big lighthouses come first. Whole names before parts.
+    const hits = wanted ? names.filter(([n]) => plain(n).includes(wanted)) : [];
+    hits.sort((a, b) => plain(b[0]).startsWith(wanted) - plain(a[0]).startsWith(wanted));
+    $('found').replaceChildren(...hits.slice(0, 7).map((hit) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = hit[0];
+      const where = document.createElement('span');
+      where.textContent = `${hit[1].toFixed(1)}° N ${hit[2].toFixed(1)}° E, ${hit[3]} nm`;
+      b.append(where);
+      b.addEventListener('click', () => sailTo(hit));
+      const li = document.createElement('li');
+      li.append(b);
+      return li;
+    }));
+    if (wanted && !hits.length) say('No light with that name.');
+  });
+
+  async function sailTo([name, lat, lon, , id]) {
+    $('find').value = '';
+    $('found').replaceChildren();
+    travelling = true;
+    say(`Sailing to ${name}.`);
+    await coast.near({ lat, lon });
+    travelling = false;
+    const light = coast.lights.find((l) => l.id === id);
+    const spot = light && coast.viewpoint(light, EYE);
+    if (!spot?.lat) {
+      sightDue = 0; // back to the water round the boat
+      say({
+        outside: `${name} is outside the water you can sail here. You may see it from afar.`,
+        hidden: `No open water with a clear view of ${name}.`,
+      }[spot] ?? NO_CHART);
+      return;
+    }
+    goTo(spot);
+    chart.toBoat();
+    selected = light;
+  }
 
   // ---------- panel ----------
 
@@ -360,14 +368,15 @@
 
   function strip(pattern, colour) {
     if (!pattern.length) return colour;
-    const total = pattern.flat().reduce((a, b) => a + b, 0);
+    const total = pattern.reduce((sum, [on, off]) => sum + on + off, 0);
+    const between = pattern[0][2] ? `color-mix(in srgb, ${colour} 45%, #2a1210)` : '#2a1210'; // never quite dark
     const stops = [];
     let at = 0;
     for (const [on, off] of pattern) {
       const a = (at / total) * 100;
       const b = ((at + on) / total) * 100;
       const c = ((at + on + off) / total) * 100;
-      stops.push(`${colour} ${a}% ${b}%`, `#2a1210 ${b}% ${c}%`);
+      stops.push(`${colour} ${a}% ${b}%`, `${between} ${b}% ${c}%`);
       at += on + off;
     }
     return `linear-gradient(90deg, ${stops.join(',')})`;
@@ -385,7 +394,8 @@
       const name = document.createElement('strong');
       name.textContent = s.light.n || 'Unnamed light';
       const code = document.createElement('span');
-      code.textContent = `${Fyr.notation(s.sector)}, showing ${COLOUR_NAME[s.sector.c]}`;
+      const kind = { obstruction: ', warns aircraft', aero: ', for aircraft' }[s.sector.k] ?? '';
+      code.textContent = `${Fyr.notation(s.sector)}, showing ${COLOUR_NAME[s.sector.c]}${kind}`;
       const where = document.createElement('span');
       where.textContent = sentence(s);
       const bar = document.createElement('i');
@@ -452,7 +462,7 @@
     binoculars: () => { fov = press('binoculars', fov > 20) ? BINOCULARS : wide(); },
     names: () => { names = press('names', !names); },
     list: () => { $('panel').hidden = !press('list', $('panel').hidden); fillList(); },
-    map: () => { chart.hidden = !press('map', chart.hidden); },
+    map: () => { chartBox.hidden = !press('map', chartBox.hidden); },
     pause: () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; },
     help: () => $('about').showModal(),
   };
@@ -551,8 +561,16 @@
     sightDue = 0;
   });
 
-  $('place').append(...PLACES.map((p, i) => new Option(p.name, i)));
-  $('place').addEventListener('change', (e) => goTo(PLACES[e.target.value]));
+  $('place').append(...FYR_PLACES.map(([region, places]) => {
+    const group = document.createElement('optgroup');
+    group.label = region;
+    group.append(...places.map((p) => new Option(p.name, PLACES.indexOf(p))));
+    return group;
+  }));
+  $('place').addEventListener('change', (e) => {
+    goTo(PLACES[e.target.value]);
+    chart.toBoat();
+  });
 
   // ---------- loop ----------
 
@@ -564,21 +582,48 @@
     lift(tilt + glance('up', 'down'));
     if (!boat.speed) return;
     const next = Fyr.move(boat, boat.heading, SPEEDS[boat.speed] * (NM / 3600) * dt);
-    if (isSea(next)) Object.assign(boat, next);
+    const what = coast.at(next);
+    if (what === 'sea') Object.assign(boat, next);
     else {
       boat.speed = 0;
       showSpeed();
-      say('Shallow water or the edge of the chart. The boat has stopped.');
+      say({ land: 'Shallow water. The boat has stopped.', edge: 'You cannot sail further here. The boat has stopped.' }[what]
+        ?? 'The chart ahead has not arrived yet. The boat has stopped.');
     }
   }
 
-  function look360() {
-    if (!landAt || Fyr.bearingDistance(landAt, boat).dist > 80) {
-      land = Fyr.skyline(boat, EYE, terrain);
-      landAt = { lat: boat.lat, lon: boat.lon };
+  // A new skyline takes longer than a frame, so it grows a little at a time.
+  function growLand() {
+    if (!growing) {
+      if (landAt && landVersion === coast.version && Fyr.bearingDistance(landAt, boat).dist <= 80) return;
+      growing = Fyr.beginSkyline(boat);
+      growing.version = coast.version;
     }
+    const until = performance.now() + (landAt ? 3 : 100);
+    let whole;
+    do whole = Fyr.growSkyline(growing, EYE, coast, 30); while (!whole && performance.now() < until);
+    if (!whole) return;
+    land = growing.bands;
+    landAt = growing.boat;
+    landVersion = growing.version;
+    growing = null;
+  }
+
+  // Without this a dark horizon could mean a lost connection as well as an empty sea.
+  const LOST = 'Parts of the chart did not load, so lights and land may be missing. Trying again every few seconds.';
+  let lost = false;
+  function tellLost() {
+    const now = coast.missing > 0;
+    if (now && (!lost || !$('message').textContent)) say(LOST, 3600);
+    else if (!now && $('message').textContent === LOST) say('');
+    lost = now;
+  }
+
+  function look360() {
+    coast.near(boat);
+    tellLost();
     // The ranges hold for a dark night. A brighter sky drowns the weakest lights.
-    sight = Fyr.lightsInSight(boat, EYE, visibility, lights, terrain)
+    sight = Fyr.lightsInSight(boat, EYE, visibility, coast.lights, coast)
       .map((s) => ({ ...s, ratio: s.ratio / SkyView.threshold(s.bearing) }))
       .filter((s) => s.ratio >= 1)
       .sort((a, b) => b.ratio - a.ratio);
@@ -600,11 +645,12 @@
     }
     if (now >= sightDue) {
       Controls.tick(clock, { boat, visibility, paused, speed: SPEEDS[boat.speed] });
-      look360();
+      if (!travelling) look360();
       sightDue = now + 500;
     }
+    if (!travelling) growLand();
     onScreen = drawScene(clock);
-    drawChart();
+    if (!chartBox.hidden) chart.draw(now, { boat, look, fov, sight, selected, colours: COLOUR });
     requestAnimationFrame(frame);
   }
 
@@ -622,6 +668,8 @@
   resize();
   goTo(PLACES[0]);
   say(Controls.begin(boat, clock, () => { sightDue = 0; }), 12);
-  globalThis.fyrvakt = { boat, goTo, get sight() { return sight; }, get eyes() { return { look, tilt, fov }; }, turnTo };
+  globalThis.fyrvakt = {
+    boat, goTo, coast, chart, sailTo, turnTo, get sight() { return sight; }, get eyes() { return { look, tilt, fov }; },
+  };
   requestAnimationFrame(frame);
 })();
