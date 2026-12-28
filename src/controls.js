@@ -51,9 +51,14 @@
 
   // ---------- sound ----------
 
+  function turnSound(on) {
+    Sound.turn(on);
+    $('sound').setAttribute('aria-pressed', String(on));
+  }
+  // Whoever pulls up the volume wants to hear something. On release, because browsers start sound only after a tap.
+  $('volume').addEventListener('change', (e) => { if (Number(e.target.value) > 0) turnSound(true); });
   $('sound').addEventListener('click', () => {
-    Sound.turn(!Sound.on);
-    $('sound').setAttribute('aria-pressed', String(Sound.on));
+    turnSound(!Sound.on);
   });
   $('volume').addEventListener('input', (e) => Sound.setVolume(e.target.value / 100));
   Sound.setVolume($('volume').value / 100);
