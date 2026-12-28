@@ -12,7 +12,7 @@ The first version covers the outer Oslofjord, from Stavern to the Koster islands
 
 ## Try it
 
-**Open https://andreashustad.github.io/fyrvakt/ in a browser.** A computer with a keyboard works best.
+**Open https://andreashustad.github.io/fyrvakt/ in a browser**, on a computer or a phone.
 
 To run it on your own machine, you need Python 3. There is nothing to install or build.
 
@@ -24,13 +24,19 @@ To run it on your own machine, you need Python 3. There is nothing to install or
 |---|---|
 | Steer | Arrow left and right |
 | Go faster or slower | Arrow up and down |
-| Look around | Drag |
-| Binoculars | B, or scroll |
+| Look around, and up | Drag, or Shift and the arrows |
+| Binoculars | B, scroll, or pinch |
 | Name a light | Click it |
 | Show all names, the list, the chart | N, L, M |
 | Move the boat | Click open water in the chart |
+| Choose another night and hour | Night of, Hour, and Now to come back |
+| Hear the sea | Sound |
+
+On a phone, hold Port or Starboard to steer. Time, sound and visibility are behind More.
 
 Turn the visibility down, and the lights disappear one by one, the weakest first.
+
+If it is day in Norway when you open the page, you start at the coming midnight, because by day there are hardly any lights to see.
 
 ## How it works
 
@@ -38,9 +44,12 @@ Turn the visibility down, and the lights disappear one by one, the weakest first
 - **Horizon:** a light shows only when its height reaches you over the curve of the earth. Your eyes are three metres above the water.
 - **Land:** hills and islands hide the lights behind them, and draw the skyline.
 - **Sectors:** many lights show white, red or green depending on where you are. The colour changes at the bearing in the data.
+- **Sky:** 2080 stars, five planets, the sun and the moon stand where they do at the chosen time and place. The tests compare them with JPL Horizons and the US Naval Observatory: stars and moon are within 0.05 degree.
+- **Darkness:** the height of the sun and the moon decide how bright the sky is. A light must be stronger to be seen against a bright sky, by the formula of IALA Recommendation E-200-2.
 
 ## What is real and what is not
 
+- There are no clouds, and the haze follows the visibility you choose.
 - Positions, colours, sectors, heights, ranges and rhythms come from OpenStreetMap. The land comes from a height model with 90 metre cells, so small skerries are missing.
 - The moment each cycle starts is made up.
 - Where the data lacks a flash length, a height or a range, a value is assumed. The list of lights says which.
@@ -50,9 +59,14 @@ Turn the visibility down, and the lights disappear one by one, the weakest first
 | Path | What |
 |---|---|
 | `src/fyr.js` | optics and geometry, without DOM |
+| `src/sky.js` | places and brightness in the sky, without DOM |
+| `src/skyview.js` | draws the sky, and its light on the water |
+| `src/sound.js` | sea, wind, engine and foghorn, with Web Audio |
+| `src/controls.js`, `controls.css` | time, sound and small screens |
 | `src/main.js` | drawing, chart and controls |
-| `data/` | lights and terrain, ready to use |
-| `tools/build_data.py` | makes `data/`, with Python's standard library only |
+| `data/` | lights, terrain and sky, ready to use |
+| `tools/build_data.py` | makes the lights and the terrain, with Python's standard library only |
+| `tools/build_sky.py` | makes the sky, and needs ffmpeg |
 | `tests/` | run with `node --test`, in Node 22 or newer |
 
 To build the data again, run `python3 -I tools/build_data.py CACHE_FOLDER data`. It downloads what is missing in the cache folder. Delete the cache to get fresh data.
