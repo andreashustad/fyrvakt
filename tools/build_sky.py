@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Build data/sky.js for Fyrvakt: the stars, and the glow of the Milky Way.
+"""Build the sky for Fyrvakt: data/sky.js with the stars and the glow of the Milky Way, and
+data/figures.js with the constellations and the names of the brightest stars.
 
 Usage: python3 -I build_sky.py CACHE_DIR OUT_DIR
 
@@ -23,7 +24,10 @@ from statistics import median
 STARS_URL = "https://codeberg.org/astronexus/hyg/media/branch/main/data/hyg/CURRENT/hyg_v44.csv.gz"
 MILKY_URL = "https://svs.gsfc.nasa.gov/vis/a000000/a003800/a003895/starmap_4k.jpg"
 
+FIGURES_URL = "https://raw.githubusercontent.com/ofrohn/d3-celestial/7e720a3de062059d4c5400a379146a601d9010e0/data/"
+
 FAINTEST = 5.5
+NAMED = 2.1  # the faintest star with its name in the sky: a little fainter than Polaris
 SOUTH = -34  # below this nothing rises on the Norwegian coast, not even at Lindesnes
 CELL = 2     # degrees, for the Milky Way
 
@@ -40,9 +44,7 @@ def fetch(cache, name, url):
 def stars(cache):
     """Six bytes a star, the brightest first: right ascension and declination
     (J2000), magnitude, and colour as B-V."""
-    text = gzip.decompress(fetch(cache, "hyg_v44.csv.gz", STARS_URL).read_bytes()).decode()
-    rows = [r for r in csv.DictReader(io.StringIO(text))
-            if r["proper"] != "Sol" and float(r["mag"]) <= FAINTEST and float(r["dec"]) > SOUTH]
+    rows = [r for r in rows_of_stars(cache) if float(r["mag"]) <= FAINTEST]
     rows.sort(key=lambda r: float(r["mag"]))
     packed = b"".join(struct.pack(
         "<HhBb",
@@ -52,6 +54,36 @@ def stars(cache):
         min(127, round(float(r["ci"] or 0.65) * 50)),  # a handful have no colour: use that of the sun
     ) for r in rows)
     return len(rows), packed
+
+
+def rows_of_stars(cache):
+    text = gzip.decompress(fetch(cache, "hyg_v44.csv.gz", STARS_URL).read_bytes()).decode()
+    return [r for r in csv.DictReader(io.StringIO(text)) if r["proper"] != "Sol" and float(r["dec"]) > SOUTH]
+
+
+# Latin with a j, as in English, and the bears by their own names.
+SPELLING = {"Ursa Maior": "Ursa Major", "Canis Maior": "Canis Major", "Bootes": "Boötes"}
+ENGLISH = {"Ursa Major": "Great Bear", "Ursa Minor": "Little Bear", "Puppis": "Stern"}
+
+
+def figures(cache):
+    """The constellations as lines from star to star, in degrees of J2000, and names for the brightest stars."""
+    lines = json.loads(fetch(cache, "constellations.lines.json", FIGURES_URL + "constellations.lines.json").read_bytes())
+    about = json.loads(fetch(cache, "constellations.json", FIGURES_URL + "constellations.json").read_bytes())
+    names = {f["id"]: f["properties"] for f in about["features"]}
+    found = []
+    for f in lines["features"]:
+        parts = [[[round(ra % 360, 2), round(dec, 2)] for ra, dec in part] for part in f["geometry"]["coordinates"]]
+        # The parts that never rise here are left out, and so are figures with nothing else.
+        if max(dec for part in parts for _, dec in part) < SOUTH + 10:
+            continue
+        latin = names[f["id"]]["la"].replace("\u2005", " ")
+        latin = SPELLING.get(latin, latin)
+        english = ENGLISH.get(latin, names[f["id"]]["en"].replace("\u2005", " "))
+        found.append([latin, "" if english == latin else english, parts])
+    named = [[r["proper"], round(float(r["ra"]) * 15, 2), round(float(r["dec"]), 2)]
+             for r in rows_of_stars(cache) if r["proper"] and float(r["mag"]) <= NAMED]
+    return {"figures": found, "stars": named}
 
 
 def milky_way(cache):
@@ -89,6 +121,10 @@ def main():
     path = out / "sky.js"
     path.write_text(f"window.FYR_SKY={json.dumps(sky, separators=(',', ':'))}\n")
     print(f"{count} stars, Milky Way {cols} x {rows}, {path.stat().st_size} bytes")
+    drawn = figures(cache)
+    path = out / "figures.js"
+    path.write_text(f"window.FYR_FIGURES={json.dumps(drawn, ensure_ascii=False, separators=(',', ':'))}\n")
+    print(f"{len(drawn['figures'])} constellations, {len(drawn['stars'])} star names, {path.stat().st_size} bytes")
 
 
 if __name__ == "__main__":

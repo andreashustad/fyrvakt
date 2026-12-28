@@ -44,8 +44,9 @@
     }),
   };
 
-  // read is the same as for the coast. onPick({ lat, lon }) is called for a click.
-  function create(canvas, coast, read, onPick) {
+  // read is the same as for the coast. onPick({ lat, lon }) is called for a click, and onCarry for each step
+  // when the boat is dragged.
+  function create(canvas, coast, read, { onPick, onCarry }) {
     const ctx = canvas.getContext('2d');
     const { overview } = coast.index;
     const pictures = new Map();
@@ -59,6 +60,10 @@
     let follow = true;
     let due = 0;
     let size = null;
+    let frame = null; // what to show as soon as the chart is open: { points, share, least }
+    let boatAt = null; // the boat on the screen, when it may be seen
+    const pieces = new Map(); // tiles of lights with their rhythms, for the game
+    let described = [];
 
     const text = (bytes) => new TextDecoder().decode(bytes);
     // A file that is fetched once, and after a failure not again until a while has passed.
@@ -125,6 +130,39 @@
       return null;
     }
 
+    // The lights in view with their rhythms, the strongest first. Fetched when the view is small enough.
+    const tileCells = CELLS * COARSE;
+    function describe(w, h) {
+      const near = coast.index.lights.filter(([tx, ty]) => Math.abs((tx + 0.5) * tileCells - x) < w / 2 / scale + tileCells / 2
+        && Math.abs((ty + 0.5) * tileCells - y) < h / 2 / scale + tileCells / 2);
+      if (near.length > 40) return names;
+      for (const [tx, ty] of near) {
+        const key = `${tx}-${ty}`;
+        if (pieces.has(key)) continue;
+        pieces.set(key, null);
+        coast.load('lights', tx, ty).then(({ lights }) => {
+          pieces.set(key, lights);
+          described = [...pieces.values()].flatMap((l) => l ?? [])
+            .map((l) => [l.n || '', l.lat, l.lon, Math.max(...l.s.map((s) => s.r)), l.id, Game.character(l)]).sort((a, b) => b[3] - a[3]);
+          due = 0;
+        }).catch(() => setTimeout(() => pieces.delete(key), RETRY_MS));
+      }
+      return described;
+    }
+
+    function fitFrame(w, h) {
+      const xs = frame.points.map((p) => cellX(p.lon));
+      const ys = frame.points.map((p) => cellY(p.lat));
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const least = (frame.least * NM) / ((40030e3 / WORLD) * Math.cos(latOf((y0 + y1) / 2) * RAD));
+      follow = false;
+      x = (x0 + x1) / 2;
+      y = (y0 + y1) / 2;
+      scale = frame.share * Math.min(w / Math.max(x1 - x0, least), h / Math.max(y1 - y0, least));
+      frame = null;
+      clamp();
+    }
+
     // Drops the pictures that were used longest ago, but none that this view shows.
     function tidy() {
       for (const key of pictures.keys()) {
@@ -150,7 +188,7 @@
     }
 
     // now is in milliseconds. The chart changes slowly, so ten times a second is enough.
-    function draw(now, { boat, look, fov, sight, selected, colours }) {
+    function draw(now, { boat, look, fov, sight, selected, colours, hidden, pin, describing }) {
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
       if (!w || now < due) return;
@@ -164,9 +202,10 @@
         canvas.height = Math.round(h * dpr);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (frame) fitFrame(w, h);
       const bx = cellX(boat.lon);
       const by = cellY(boat.lat);
-      if (follow) {
+      if (follow && !hidden) {
         x = bx;
         y = by;
       }
@@ -196,16 +235,21 @@
           dot(lat, lon, range >= 10 ? 2 : 1.4);
         }
       } else for (const l of coast.lights) dot(l.lat, l.lon, 1.4);
-      for (const s of sight) {
+      if (!hidden) for (const s of sight) {
         const [sx, sy] = at(cellX(s.light.lon), cellY(s.light.lat));
         ctx.fillStyle = `rgb(${colours[s.sector.c]})`;
         ctx.beginPath();
         ctx.arc(sx, sy, s.light === selected ? 4 : 2, 0, 7);
         ctx.fill();
       }
-      if (w > 400) drawNames(at, w, h);
+      if (describing) drawNames(describe(w, h), at, w, h);
+      else if (w > 400) drawNames(names, at, w, h);
+      if (pin) drawPin(at(cellX(pin.lon), cellY(pin.lat)), hidden ? null : at(bx, by));
+      drawScale(w, h);
+      boatAt = hidden ? null : at(bx, by);
+      if (hidden) return;
 
-      const [px, py] = at(bx, by);
+      const [px, py] = boatAt;
       const mid = (boat.heading + look - 90) * RAD;
       const half = (fov / 2) * RAD;
       ctx.fillStyle = 'rgba(255,190,160,0.13)';
@@ -223,22 +267,47 @@
       ctx.lineTo(-4, 5);
       ctx.fill();
       ctx.restore();
-      drawScale(w, h);
     }
 
-    function drawNames(at, w, h) {
+    // Where you think you are, and the way from there to the truth when it is known.
+    function drawPin([sx, sy], truth) {
+      ctx.strokeStyle = '#ffd9cc';
+      ctx.lineWidth = 1.5;
+      if (truth) {
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(...truth);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.beginPath();
+      ctx.arc(sx, sy, 7, 0, 7);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        ctx.moveTo(sx + dx * 3, sy + dy * 3);
+        ctx.lineTo(sx + dx * 12, sy + dy * 12);
+      }
+      ctx.stroke();
+    }
+
+    function drawNames(names, at, w, h) {
       const placed = [];
       ctx.font = '12px system-ui, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#ff9b80';
-      for (const [name, lat, lon] of names) {
-        if (placed.length > 40) break;
+      const most = w > 400 ? 40 : 14;
+      for (const [name, lat, lon, , , character] of names) {
+        if (placed.length > most) break;
         const [sx, sy] = at(cellX(lon), cellY(lat));
         if (sx < 0 || sy < 12 || sx > w - 40 || sy > h - 60) continue;
-        const width = ctx.measureText(name).width + 14;
-        if (placed.some((p) => sx < p.x + p.w && sx + width > p.x && Math.abs(sy - p.y) < 16)) continue;
-        placed.push({ x: sx, y: sy, w: width });
-        ctx.fillText(name, sx + 6, sy + 4);
+        const lines = [[name, '#ff9b80'], [character, '#cf7760']].filter(([text]) => text);
+        const width = Math.max(...lines.map(([text]) => ctx.measureText(text).width)) + 14;
+        const tall = lines.length * 14 + 2;
+        if (placed.some((p) => sx < p.x + p.w && sx + width > p.x && sy < p.y + p.tall && p.y < sy + tall)) continue;
+        placed.push({ x: sx, y: sy, w: width, tall });
+        lines.forEach(([text, colour], i) => {
+          ctx.fillStyle = colour;
+          ctx.fillText(text, sx + 6, sy + 4 + i * 14);
+        });
       }
     }
 
@@ -264,19 +333,34 @@
 
     const fingers = new Map();
     let moved = false;
+    let carrying = false; // the boat, not the chart
+    const placeAt = (e) => ({
+      lat: latOf(y + (e.offsetY - canvas.clientHeight / 2) / scale),
+      lon: lonOf(x + (e.offsetX - canvas.clientWidth / 2) / scale),
+    });
+    const onBoat = (e) => boatAt && Math.hypot(e.offsetX - boatAt[0], e.offsetY - boatAt[1]) < (e.pointerType === 'touch' ? 24 : 12);
     canvas.addEventListener('pointerdown', (e) => {
       canvas.setPointerCapture(e.pointerId);
       moved = fingers.size > 0; // Two fingers never mean a click.
+      carrying = !moved && onBoat(e);
       fingers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
     });
     canvas.addEventListener('pointermove', (e) => {
       const f = fingers.get(e.pointerId);
-      if (!f) return;
+      if (!f) {
+        canvas.style.cursor = onBoat(e) ? 'grab' : '';
+        return;
+      }
       const dx = e.offsetX - f.x;
       const dy = e.offsetY - f.y;
       if (!moved && Math.hypot(dx, dy) < 5) return;
       moved = true;
       follow = false;
+      if (carrying) {
+        due = 0;
+        onCarry(placeAt(e));
+        return;
+      }
       const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
       if (other) {
         const before = Math.hypot(f.x - other.x, f.y - other.y) || 1;
@@ -292,10 +376,7 @@
     canvas.addEventListener('pointerup', (e) => {
       const only = fingers.size === 1;
       if (!fingers.delete(e.pointerId) || moved || !only) return;
-      onPick({
-        lat: latOf(y + (e.offsetY - canvas.clientHeight / 2) / scale),
-        lon: lonOf(x + (e.offsetX - canvas.clientWidth / 2) / scale),
-      });
+      onPick(placeAt(e));
     });
     canvas.addEventListener('pointercancel', (e) => fingers.delete(e.pointerId));
     canvas.addEventListener('wheel', (e) => {
@@ -308,12 +389,16 @@
       zoom,
       get scale() { return scale; },
       loadNames,
+      // Shows these places, in this share of the chart, and at least so many nautical miles.
+      fit(points, share, least = 0) { frame = { points, share, least }; due = 0; },
       toBoat() {
+        frame = null;
         follow = true;
         scale = Math.max(scale, 0.35);
         due = 0;
       },
       wholeCoast() {
+        frame = null;
         follow = false;
         scale = 0;
         x = (COAST.x0 + COAST.x1) / 2;

@@ -3,7 +3,6 @@
   const $ = (id) => document.getElementById(id);
 
   const EYE = 3; // metres above the water, standing in a small open boat
-  const SPEEDS = [0, 5, 12, 25, 60]; // knots
   const wide = () => (innerWidth < innerHeight ? 50 : 76); // a tall screen shows more sky instead
   const BINOCULARS = 8;
   const MAX_TILT = 90; // on the scale of the view, which is stretched upwards: a height of 67 degrees
@@ -20,12 +19,14 @@
   await SkyView.load();
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-  const boat = { lat: 0, lon: 0, heading: 0, speed: 0 };
+  const boat = { lat: 0, lon: 0, heading: 0 }; // at anchor, with the bow where it points
   let look = 0; // degrees relative to the bow
   let tilt = 0; // how far up
   let fov = wide();
   let visibility = 20;
   let names = false;
+  let stars = true; // their names, and the figures
+  let star = null; // the name of the star that was clicked
   let paused = false;
   let selected = null;
   let sight = [];
@@ -34,6 +35,7 @@
   let landVersion = -1;
   let growing = null; // the next skyline, a few rays per frame
   let travelling = false;
+  let lastView = null;
   let sightDue = 0;
   let clock = Date.now() / 1000;
   const held = new Set();
@@ -57,11 +59,9 @@
       look = 0;
       tilt = 0;
     }
-    boat.speed = 0;
     landAt = null;
     growing = null;
     sightDue = 0;
-    showSpeed();
     const slow = setTimeout(() => { if (!$('message').textContent) say(READING, 60); }, 400);
     return coast.near(boat).finally(() => {
       clearTimeout(slow);
@@ -114,7 +114,8 @@
     const Y = (angle) => level - (angle / RAD) * pxPerDeg;
     const horizon = Y(Fyr.horizonDip(EYE));
 
-    const v = { W, H, facing, fov, pxPerDeg, level, horizon, t: seaTime, still: calm.matches };
+    const v = { W, H, facing, fov, pxPerDeg, level, horizon, t: seaTime, still: calm.matches, figures: stars };
+    lastView = v;
     SkyView.back(ctx, v);
     drawLand(facing, pxPerDeg, Y, horizon);
     SkyView.sea(ctx, v);
@@ -135,7 +136,7 @@
 
     drawBow(X, Y);
     if (fov < 20) drawEyepiece();
-    if (names) SkyView.labels(ctx, v);
+    if (stars || star) SkyView.labels(ctx, v, star);
     drawLabels(shown);
     drawCompass(facing, pxPerDeg);
     return shown;
@@ -239,13 +240,17 @@
     ctx.fillRect(0, 0, W, H);
   }
 
+  // In the game the lights keep their names to themselves, until a hint has told.
+  const nameOf = (s) => (Game.hiding && !Game.told.has(s.light) ? `Light in ${bearing(s.bearing)}` : s.light.n || 'Unnamed light');
+  const bearing = (d) => `${String(Math.round(d) % 360).padStart(3, '0')}°`;
+
   function drawLabels(shown) {
     const wanted = shown.filter(({ s }) => names || s.light === selected);
     const placed = [];
     ctx.font = '12px system-ui, sans-serif';
     ctx.textAlign = 'center';
     for (const { s, x, y } of wanted) {
-      const title = s.light.n || 'Unnamed light';
+      const title = nameOf(s);
       const half = Math.max(ctx.measureText(title).width, 60) / 2 + 6;
       let ly = y - 34;
       while (placed.some((p) => Math.abs(p.x - x) < p.half + half && Math.abs(p.ly - ly) < 32)) ly -= 32;
@@ -294,11 +299,20 @@
   // ---------- chart ----------
 
   const chartBox = $('chartBox');
-  const chart = Chart.create($('chart'), coast, read, async (p) => {
+  const chart = Chart.create($('chart'), coast, read, { onPick, onCarry });
+  async function onPick(p) {
+    if (Game.hiding) { Game.place(p); return; }
     const what = await coast.look(p).catch(() => 'unknown');
     if (what === 'sea') goTo(p);
     else say({ land: 'That is land. Pick open water.', edge: 'That is outside the water you can sail here.' }[what] ?? NO_CHART);
-  });
+  }
+  // The boat follows the pointer over open water, and stops at the shore. The lights change on the way.
+  function onCarry(p) {
+    if (coast.at(p) !== 'sea') return;
+    boat.lat = p.lat;
+    boat.lon = p.lon;
+    sightDue = Math.min(sightDue, performance.now() + 100);
+  }
   const NO_CHART = 'The chart for that water did not load. Check the connection.';
 
   $('zoomIn').addEventListener('click', () => chart.zoom(1.6));
@@ -338,6 +352,7 @@
   });
 
   async function sailTo([name, lat, lon, , id]) {
+    Game.leave();
     $('find').value = '';
     $('found').replaceChildren();
     travelling = true;
@@ -363,7 +378,7 @@
 
   function sentence(s) {
     const nm = (s.dist / NM).toFixed(1);
-    return `${nm} nm, bearing ${String(Math.round(s.bearing) % 360).padStart(3, '0')}°`;
+    return `${nm} nm, bearing ${bearing(s.bearing)}`;
   }
 
   function strip(pattern, colour) {
@@ -392,16 +407,16 @@
       b.dataset.id = s.light.id;
       b.setAttribute('aria-pressed', String(s.light === selected));
       const name = document.createElement('strong');
-      name.textContent = s.light.n || 'Unnamed light';
+      name.textContent = nameOf(s);
       const code = document.createElement('span');
       const kind = { obstruction: ', warns aircraft', aero: ', for aircraft' }[s.sector.k] ?? '';
       code.textContent = `${Fyr.notation(s.sector)}, showing ${COLOUR_NAME[s.sector.c]}${kind}`;
       const where = document.createElement('span');
-      where.textContent = sentence(s);
+      where.textContent = Game.hiding ? '' : sentence(s);
       const bar = document.createElement('i');
       bar.style.background = strip(s.sector.pat, `rgb(${COLOUR[s.sector.c]})`);
       b.append(name, code, where, bar);
-      if (s.sector.as) {
+      if (s.sector.as && !Game.hiding) {
         const note = document.createElement('small');
         note.textContent = `Assumed, not in the data: ${s.sector.as.join(', ')}`;
         b.append(note);
@@ -430,26 +445,16 @@
     sayTimer = setTimeout(() => { $('message').textContent = ''; }, seconds * 1000);
   }
 
-  function showSpeed() {
-    $('speed').textContent = `${SPEEDS[boat.speed]} kn`;
-  }
-
   function showPosition() {
     const dm = (v, pad, pos, neg) => {
       const a = Math.abs(v);
       const d = Math.floor(a);
       return `${String(d).padStart(pad, '0')}°${((a - d) * 60).toFixed(2).padStart(5, '0')}′${v < 0 ? neg : pos}`;
     };
-    $('position').textContent = `${dm(boat.lat, 2, 'N', 'S')} ${dm(boat.lon, 3, 'E', 'W')}`;
-    $('heading').textContent = `${String(Math.round(boat.heading) % 360).padStart(3, '0')}°`;
+    $('position').textContent = Game.hiding ? 'That is the question' : `${dm(boat.lat, 2, 'N', 'S')} ${dm(boat.lon, 3, 'E', 'W')}`;
   }
 
   // ---------- controls ----------
-
-  function throttle(change) {
-    boat.speed = Math.max(0, Math.min(SPEEDS.length - 1, boat.speed + change));
-    showSpeed();
-  }
 
   function press(id, on) {
     $(id).setAttribute('aria-pressed', String(on));
@@ -457,10 +462,9 @@
   }
 
   const actions = {
-    faster: () => throttle(1),
-    slower: () => throttle(-1),
     binoculars: () => { fov = press('binoculars', fov > 20) ? BINOCULARS : wide(); },
     names: () => { names = press('names', !names); },
+    stars: () => { stars = press('stars', !stars); star = null; },
     list: () => { $('panel').hidden = !press('list', $('panel').hidden); fillList(); },
     map: () => { chartBox.hidden = !press('map', chartBox.hidden); },
     pause: () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; },
@@ -468,38 +472,20 @@
   };
   for (const [id, run] of Object.entries(actions)) $(id).addEventListener('click', run);
 
-  const KEYS = { b: 'binoculars', n: 'names', l: 'list', m: 'map', p: 'pause', h: 'help' };
-  const STEER = { ArrowLeft: 'port', a: 'port', ArrowRight: 'starboard', d: 'starboard' };
-  const THROTTLE = { ArrowUp: 1, w: 1, ArrowDown: -1, s: -1 };
-  const LOOK = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }; // with Shift
+  const KEYS = { b: 'binoculars', n: 'names', t: 'stars', l: 'list', m: 'map', p: 'pause', h: 'help' };
+  const LOOK = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down' };
 
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || $('about').open) return;
     if (e.target.matches('select, input')) return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (e.shiftKey && LOOK[key]) held.add(LOOK[key]);
-    else if (STEER[key]) held.add(STEER[key]);
-    else if (THROTTLE[key]) { if (!e.repeat) throttle(THROTTLE[key]); }
+    if (LOOK[key]) held.add(LOOK[key]);
     else if (KEYS[key]) { if (!e.repeat) actions[KEYS[key]](); }
     else return;
     e.preventDefault();
   });
-  addEventListener('keyup', (e) => {
-    held.delete(STEER[e.key.length === 1 ? e.key.toLowerCase() : e.key]);
-    if (e.key === 'Shift') for (const way of Object.values(LOOK)) held.delete(way);
-    else held.delete(LOOK[e.key]);
-  });
+  addEventListener('keyup', (e) => held.delete(LOOK[e.key.length === 1 ? e.key.toLowerCase() : e.key]));
   addEventListener('blur', () => held.clear());
-
-  for (const side of ['port', 'starboard']) {
-    const b = $(side);
-    b.addEventListener('pointerdown', () => held.add(side));
-    for (const end of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(end, () => held.delete(side));
-    // Keyboard and assistive tech activation: one nudge per press.
-    b.addEventListener('click', (e) => {
-      if (e.detail === 0) boat.heading = wrap360(boat.heading + (side === 'port' ? -5 : 5));
-    });
-  }
 
   function zoom(degrees) {
     fov = Math.max(4, Math.min(100, degrees));
@@ -545,6 +531,7 @@
         .map((o) => ({ ...o, d: Math.hypot(o.x - e.offsetX, o.y - e.offsetY) }))
         .sort((a, b) => a.d - b.d)[0];
       selected = near && near.d < 40 ? near.s.light : null;
+      star = selected ? null : SkyView.pick(lastView, e.offsetX, e.offsetY);
       fillList();
     }
     letGo(e);
@@ -568,28 +555,17 @@
     return group;
   }));
   $('place').addEventListener('change', (e) => {
+    Game.leave();
     goTo(PLACES[e.target.value]);
     chart.toBoat();
   });
 
   // ---------- loop ----------
 
-  function sail(dt) {
-    const turn = (held.has('starboard') ? 1 : 0) - (held.has('port') ? 1 : 0);
-    if (turn) boat.heading = wrap360(boat.heading + turn * 22 * dt);
-    const glance = (more, less) => ((held.has(more) ? 1 : 0) - (held.has(less) ? 1 : 0)) * fov * 0.5 * dt;
-    look = wrap180(look + glance('right', 'left'));
-    lift(tilt + glance('up', 'down'));
-    if (!boat.speed) return;
-    const next = Fyr.move(boat, boat.heading, SPEEDS[boat.speed] * (NM / 3600) * dt);
-    const what = coast.at(next);
-    if (what === 'sea') Object.assign(boat, next);
-    else {
-      boat.speed = 0;
-      showSpeed();
-      say({ land: 'Shallow water. The boat has stopped.', edge: 'You cannot sail further here. The boat has stopped.' }[what]
-        ?? 'The chart ahead has not arrived yet. The boat has stopped.');
-    }
+  function glance(dt) {
+    const way = (more, less) => ((held.has(more) ? 1 : 0) - (held.has(less) ? 1 : 0)) * fov * 0.5 * dt;
+    look = wrap180(look + way('right', 'left'));
+    lift(tilt + way('up', 'down'));
   }
 
   // A new skyline takes longer than a frame, so it grows a little at a time.
@@ -628,7 +604,7 @@
       .filter((s) => s.ratio >= 1)
       .sort((a, b) => b.ratio - a.ratio);
     if (selected && !sight.some((s) => s.light === selected)) {
-      say(`${selected.n || 'The light'} is out of sight.`);
+      say(`${(!Game.hiding && selected.n) || 'The light'} is out of sight.`);
       selected = null;
     }
     fillList();
@@ -641,16 +617,19 @@
     last = now;
     if (!paused) {
       clock += dt;
-      sail(dt);
     }
+    glance(dt);
     if (now >= sightDue) {
-      Controls.tick(clock, { boat, visibility, paused, speed: SPEEDS[boat.speed] });
+      Controls.tick(clock, { boat, visibility, paused });
       if (!travelling) look360();
       sightDue = now + 500;
     }
     if (!travelling) growLand();
     onScreen = drawScene(clock);
-    if (!chartBox.hidden) chart.draw(now, { boat, look, fov, sight, selected, colours: COLOUR });
+    $('heading').textContent = bearing(wrap360(boat.heading + look));
+    if (!chartBox.hidden) {
+      chart.draw(now, { boat, look, fov, sight, selected, colours: COLOUR, hidden: Game.hiding, pin: Game.pin, describing: Game.playing });
+    }
     requestAnimationFrame(frame);
   }
 
@@ -666,6 +645,26 @@
     usual = wide();
   });
   resize();
+  Game.begin({
+    coast, chart, boat, say,
+    get sight() { return sight; },
+    travel(on) { travelling = on; sightDue = 0; },
+    wake(spot, ms) {
+      goTo(spot);
+      selected = null;
+      star = null;
+      if (names) actions.names();
+      Controls.choose(ms);
+      Controls.openPanels();
+    },
+    lookAt(where, up, starName, light = null) {
+      turnTo(where, up);
+      if (starName && !stars) actions.stars();
+      star = starName;
+      selected = light;
+      fillList();
+    },
+  });
   goTo(PLACES[0]);
   say(Controls.begin(boat, clock, () => { sightDue = 0; }), 12);
   globalThis.fyrvakt = {

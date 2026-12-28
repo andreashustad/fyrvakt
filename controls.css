@@ -28,8 +28,8 @@ input[type="date"] {
 }
 
 /* The bar has more rows in a narrow window: keep the list of lights above it. */
-@media (min-width: 701px) and (max-width: 1380px) { #panel { inset-block-end: 176px; } }
-@media (min-width: 701px) and (max-width: 1120px) { #panel { inset-block-end: 226px; } }
+@media (min-width: 701px) and (max-width: 1380px) { body { --bar: 176px; } }
+@media (min-width: 701px) and (max-width: 1120px) { body { --bar: 226px; } }
 
 /* A finger that holds a button must not select it, zoom, or open a menu. */
 #helm button {
@@ -48,7 +48,7 @@ input[type="date"] {
   #helm {
     --gap: 6px;
     display: grid;
-    grid-template: "read" "views" "steer" / minmax(0, 1fr);
+    grid-template: "game" "read" "views" / minmax(0, 1fr);
     gap: var(--gap);
     padding: 6px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
   }
@@ -62,13 +62,13 @@ input[type="date"] {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  #heading, #speed, #position, #time { min-inline-size: 0; }
+  #heading, #position, #time { min-inline-size: 0; }
 
-  #views, #steer { display: grid; grid-auto-flow: column; gap: var(--gap); }
-  #views { grid-area: views; grid-auto-columns: auto; }
-  #steer { grid-area: steer; grid-auto-columns: 1fr; }
-  #steer button { min-block-size: 52px; }
-  #steer button:active { background: rgb(255 110 80 / 0.2); color: var(--ink-strong); }
+  #game { grid-area: game; display: grid; gap: var(--gap); }
+  #game .group { display: grid; grid-auto-flow: column; grid-auto-columns: auto; }
+
+  #views { grid-area: views; display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--gap); }
+  #where { grid-column: span 2; }
 
   #settings { display: none; }
   #helm[data-open] #settings {
@@ -105,25 +105,22 @@ input[type="date"] {
     inset: 40px 8px auto auto;
     inline-size: min(calc(100vw - 16px), 46dvh);
   }
+  .playing #chartBox:not(.big) { inline-size: calc(100vw - 16px); }
+  .playing #chartBox:not(.big) #chart { block-size: calc(100dvh - 370px); }
   #bigger, #found li:nth-child(n + 6) { display: none; } /* no room */
   #chartBox .group { flex-wrap: nowrap; }
   #chartBox .group button { flex: 1; }
   dialog { padding: 18px 16px; }
 }
 
-/* A phone on its side: one bar, the thumbs at each end. */
+/* A phone on its side: all buttons in one row. */
 @media (max-height: 500px) and (min-width: 560px) {
   #helm {
-    grid-template: "port read slow" auto "port views slow" auto / 1fr minmax(0, auto) 1fr;
-    column-gap: 14px;
+    grid-template: "game" "read" "views" / minmax(0, 1fr);
   }
-  #steer { display: contents; }
-  #steer button { grid-row: 1 / 3; min-block-size: 44px; }
-  #port, #slower { justify-self: start; }
-  #starboard, #faster { justify-self: end; }
-  #port, #starboard { grid-column: 1; }
-  #slower, #faster { grid-column: 3; }
-  #port, #starboard, #slower, #faster { inline-size: calc(50% - 3px); }
+  #game { grid-template-columns: 1fr auto; align-items: center; }
+  #views { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: auto; }
+  #where { grid-column: auto; }
   #helm[data-open] #settings { grid-template-columns: 1fr 1fr; gap: 10px 28px; align-items: start; }
   #panel {
     inset: 40px auto auto max(8px, env(safe-area-inset-left));
@@ -136,6 +133,8 @@ input[type="date"] {
     inline-size: auto;
     grid-template: auto auto 1fr / 180px calc(100dvh - 130px);
   }
+  .playing #chartBox:not(.big) { inline-size: auto; grid-template-columns: 180px min(60vw, 460px); }
+  .playing #chartBox:not(.big) #chart { block-size: calc(100dvh - 190px); }
   #chart, #osm { grid-area: 1 / 2 / 4; }
   #chartBox .group { flex-wrap: wrap; }
   #found { align-self: start; max-block-size: calc(100dvh - 240px); overflow: auto; }

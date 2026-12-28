@@ -6,6 +6,7 @@
   const RAD = Math.PI / 180;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const mercator = (alt) => Math.log(Math.tan((45 + Math.min(alt, 88) / 2) * RAD)) / RAD;
+  const wrap180 = (d) => (((d + 180) % 360) + 360) % 360 - 180;
   const css = ([r, g, b], a = 1) => `rgba(${r | 0},${g | 0},${b | 0},${a})`;
   const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
 
@@ -44,6 +45,8 @@
   let sky;
   let seeing = 20; // visibility in nautical miles
   let up = []; // the stars that can be seen now
+  let figures = []; // the constellations, as lines between directions of J2000
+  let drawn = []; // those that are up, where they stand now
   let bright = 0; // 0 at night, 1 by day
   let moonlight = 0; // 0 to 1, how much the moon lights up sky and sea
 
@@ -51,6 +54,13 @@
     const packed = Uint8Array.from(atob(FYR_SKY.data), (c) => c.charCodeAt(0));
     const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate'));
     catalogue = Sky.catalogue(FYR_SKY, new Uint8Array(await new Response(stream).arrayBuffer()));
+    figures = FYR_FIGURES.figures.map(([name, english, parts]) => ({ name, english, parts: parts.map((p) => p.map(([ra, dec]) => Sky.vector(ra, dec))) }));
+    for (const [name, ra, dec] of FYR_FIGURES.stars) {
+      const v = Sky.vector(ra, dec);
+      const near = (s) => s.v[0] * v[0] + s.v[1] * v[1] + s.v[2] * v[2];
+      // The catalogue starts with the brightest, and all of these are among them.
+      catalogue.stars.slice(0, 200).reduce((a, b) => (near(b) > near(a) ? b : a)).name = name;
+    }
   }
 
   function update(ms, { lat, lon }, visibilityNm) {
@@ -60,21 +70,34 @@
     const see = (dir, mag, more) => {
       const air = Sky.airmass(dir.alt);
       const margin = Sky.faintest(Sky.luminance(dir, sky, seeing)) - mag - k * air;
-      return margin > 0 && { az: dir.az, y: mercator(dir.alt), margin, twinkle: Math.min(0.5, 0.035 * air), ...more };
+      return margin > 0 && { az: dir.az, alt: dir.alt, y: mercator(dir.alt), margin, twinkle: Math.min(0.5, 0.035 * air), ...more };
     };
     up = [];
     const [N, E, U] = sky.frame;
+    const turned = ([x, y, z]) => [N, E, U].map((r) => r[0] * x + r[1] * y + r[2] * z);
     catalogue.stars.forEach((s, i) => {
       const [x, y, z] = s.v;
       if (U[0] * x + U[1] * y + U[2] * z < -0.02) return;
-      const d = Sky.direction([N[0] * x + N[1] * y + N[2] * z, E[0] * x + E[1] * y + E[2] * z, U[0] * x + U[1] * y + U[2] * z]);
-      const seen = see({ az: d.az, alt: Sky.refracted(d.alt) }, s.mag, { i, colour: css(s.colour ??= Sky.starColour(s.bv)) });
+      const d = Sky.direction(turned(s.v));
+      const seen = see({ az: d.az, alt: Sky.refracted(d.alt) }, s.mag, { i, colour: css(s.colour ??= Sky.starColour(s.bv)), name: s.name });
       if (seen) up.push(seen);
     });
     for (const p of sky.planets) {
       const seen = p.alt > -0.5 && see(p, p.mag, { i: 0, colour: css(p.colour), name: p.name });
       if (seen) up.push({ ...seen, twinkle: 0 }); // discs, so they shine steadily
     }
+    drawn = figures.map((f) => {
+      const sum = [0, 0, 0];
+      const parts = f.parts.map((p) => p.map((v) => {
+        const t = turned(v);
+        t.forEach((x, i) => { sum[i] += x; });
+        const d = Sky.direction(t);
+        const alt = Sky.refracted(d.alt);
+        return { az: d.az, alt, y: mercator(Math.max(alt, -5)) };
+      }));
+      const middle = Sky.direction(sum);
+      return { ...f, parts, az: middle.az, alt: middle.alt, y: mercator(middle.alt) };
+    }).filter((f) => f.parts.some((p) => p.some((d) => d.alt > 0)));
     bright = clamp((sky.sun.geometric + 12) / 14, 0, 1);
     moonlight = sky.moon.alt > 0 ? shine(sky.moon, -12.7 + 0.026 * sky.moon.phase) * sky.moon.lit ** 1.5 * Math.min(1, Math.sin(sky.moon.alt * RAD) * 3) : 0;
     drawMilkyWay(ms, lat, lon, k);
@@ -224,9 +247,36 @@
       if (x + wide > 0) ctx.drawImage(milky, x, v.level - tall, wide, tall);
     }
     ctx.globalCompositeOperation = 'source-over';
+    if (v.figures) drawFigures(ctx, v);
     drawStars(ctx, v);
     drawSun(ctx, v);
     drawMoon(ctx, v);
+  }
+
+  // Lines between the stars of a figure, fainter where the air is thick, and gone by day.
+  function drawFigures(ctx, v) {
+    ctx.lineWidth = 1;
+    for (const f of drawn) {
+      for (const part of f.parts) {
+        for (let i = 1; i < part.length; i++) {
+          const a = part[i - 1];
+          const b = part[i];
+          const high = Math.max(a.alt, b.alt);
+          if (high < 0 || high > 86) continue; // straight up is not on this kind of map
+          const x = across(v, a.az);
+          const dx = wrap180(b.az - a.az) * v.pxPerDeg;
+          if (Math.max(x, x + dx) < 0 || Math.min(x, x + dx) > v.W) continue;
+          const y = v.level - a.y * v.pxPerDeg;
+          const dy = (a.y - b.y) * v.pxPerDeg;
+          const gap = Math.min(5 / (Math.hypot(dx, dy) || 1), 0.4); // the stars themselves stay free
+          ctx.strokeStyle = css([150, 178, 232], 0.24 * (1 - bright) * clamp(high / 12, 0.2, 1));
+          ctx.beginPath();
+          ctx.moveTo(x + dx * gap, y + dy * gap);
+          ctx.lineTo(x + dx * (1 - gap), y + dy * (1 - gap));
+          ctx.stroke();
+        }
+      }
+    }
   }
 
   function drawStars(ctx, v) {
@@ -350,18 +400,51 @@
     ctx.fillRect(x, y, w, h);
   }
 
-  function labels(ctx, v) {
-    ctx.font = '12px system-ui, sans-serif';
+  // Names of the planets, the brightest stars and the figures. `picked` is the name of the one that was clicked.
+  function labels(ctx, v, picked) {
+    const placed = [];
     ctx.textAlign = 'center';
-    for (const s of up) {
-      if (!s.name) continue;
-      const x = across(v, s.az);
-      const y = v.level - s.y * v.pxPerDeg;
-      if (y < 50 || y > v.horizon) continue;
-      plate(ctx, x - 30, y + 8, 60, 18);
-      ctx.fillStyle = '#c9705a';
-      ctx.fillText(s.name, x, y + 21);
+    ctx.font = '12px system-ui, sans-serif';
+    const put = (x, y, lines) => {
+      const half = Math.max(...lines.map(([text]) => ctx.measureText(text).width)) / 2 + 5;
+      const tall = lines.length * 14 + 4;
+      if (x < 0 || x > v.W || y < 50 || y > v.horizon + 10) return;
+      if (placed.some((p) => Math.abs(p.x - x) < p.half + half && y < p.y + p.tall && p.y < y + tall)) return;
+      placed.push({ x, y, half, tall });
+      plate(ctx, x - half, y, half * 2, tall);
+      lines.forEach(([text, colour], i) => {
+        ctx.fillStyle = colour;
+        ctx.fillText(text, x, y + 13 + i * 14);
+      });
+    };
+    const spots = up.filter((s) => s.name && (v.figures || s.name === picked)).sort((a, b) => (b.name === picked) - (a.name === picked));
+    for (const s of spots) {
+      const lines = [[s.name, s.name === picked ? '#ffd9cc' : 'rgba(214,222,242,0.72)']];
+      if (s.name === picked) lines.push([`${s.alt.toFixed(1)}° up, bearing ${String(Math.round(s.az) % 360).padStart(3, '0')}°`, '#c9705a']);
+      put(across(v, s.az), v.level - s.y * v.pxPerDeg + 7, lines);
     }
+    if (!v.figures) return;
+    const faint = css([150, 178, 232], 0.62 * (1 - bright));
+    for (const f of drawn) {
+      if (f.alt < 4 || f.alt > 84 || bright > 0.9) continue;
+      put(across(v, f.az), v.level - f.y * v.pxPerDeg - 14, [[f.name, faint], ...(f.english ? [[f.english, css([150, 178, 232], 0.42 * (1 - bright))]] : [])]);
+    }
+  }
+
+  // The named star or planet at a point of the view, or null.
+  function pick(v, x, y) {
+    const near = up.filter((s) => s.name)
+      .map((s) => ({ s, d: Math.hypot(across(v, s.az) - x, v.level - s.y * v.pxPerDeg - y) }))
+      .sort((a, b) => a.d - b.d)[0];
+    return near && near.d < 24 ? near.s.name : null;
+  }
+
+  // Where a named star stands now, also when haze or daylight hides it.
+  function find(name) {
+    const star = catalogue.stars.find((s) => s.name === name);
+    const d = Sky.direction(sky.frame.map((r) => r[0] * star.v[0] + r[1] * star.v[1] + r[2] * star.v[2]));
+    const alt = Sky.refracted(d.alt);
+    return { az: d.az, alt, up: mercator(alt), seen: up.some((s) => s.name === name) };
   }
 
   const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
@@ -374,7 +457,7 @@
   }
 
   globalThis.SkyView = {
-    load, update, back, sea, glitter, labels, plate, threshold, describe,
+    load, update, back, sea, glitter, labels, pick, find, plate, threshold, describe,
     get land() { return three(LAND).map((c) => css(c)); },
   };
 })();

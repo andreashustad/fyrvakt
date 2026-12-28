@@ -1,6 +1,6 @@
 # Fyrvakt
 
-You sit in a small open boat off the Norwegian coast at night. Every light on the horizon is a real one, in its true direction, blinking its own pattern. Sail, and white turns to red as you cross from one sector to the next.
+You sit in a small open boat off the Norwegian coast at night. Every light on the horizon is a real one, in its true direction, blinking its own pattern. Drag the boat in the chart, and white turns to red as you cross from one sector to the next.
 
 ![The view from the boat off Lofoten at night: Glåpen shines white and Moskenes red under dark mountains, with their reflections in the water. A list on the left shows seven lights in sight with their rhythm, distance and bearing. A chart shows the boat and the islands down to Røst.](docs/pictures/lights.png)
 
@@ -9,6 +9,12 @@ Every lighthouse has a signature, such as three white flashes every thirty secon
 The chart covers the whole Norwegian coast, from the Swedish border to the Russian one, with 7632 lights. 295 of them stand in Sweden, Denmark and Russia. Start at one of 49 places, or search for a lighthouse by name.
 
 **Not for navigation.** The data may be wrong or out of date, and some values are assumed.
+
+## Where am I?
+
+Press **Where am I?**, and you wake up in the boat on a dark night, somewhere on the coast. Read the rhythms of the lights, find them in the chart, and click where you think you are. The first round gives you a stretch of about 120 nautical miles to search. The hard one is the whole coast.
+
+The stars help. The North Star stands about as many degrees up as your latitude: click it, and you know how far north you are.
 
 ## Try it
 
@@ -24,19 +30,18 @@ Opening `index.html` straight from the disk does not work: the page fetches the 
 
 | Do this | With |
 |---|---|
-| Steer | Arrow left and right |
-| Go faster or slower | Arrow up and down |
-| Look around, and up | Drag, or Shift and the arrows |
+| Look around, and up | Drag, or the arrows |
 | Binoculars | B, scroll, or pinch |
-| Name a light | Click it |
-| Show all names, the list, the chart | N, L, M |
-| Move the boat | Click open water in the chart |
+| Name a light or a star | Click it. A star also says how high it stands |
+| Show the names of the lights, the list, the chart | N, L, M |
+| Show or hide the names of the stars and their figures | T, or Stars |
+| Move the boat | Click open water in the chart, or drag the boat in it |
 | Move and zoom the chart | Drag, and scroll or pinch. Boat and Coast bring you back |
 | Go to a light by name | Find a light, under the chart |
 | Choose another night and hour | Night of, Hour, and Now to come back |
 | Hear the sea | Sound |
 
-On a phone, hold Port or Starboard to steer. Time, sound and visibility are behind More.
+On a phone, time, sound and visibility are behind More.
 
 Turn the visibility down, and the lights disappear one by one, the weakest first.
 
@@ -50,9 +55,9 @@ If it is day in Norway when you open the page, you start at the coming midnight,
 - **Sectors:** many lights show white, red or green depending on where you are. The colour changes at the bearing in the data.
 - **Bearings** follow great circles, as light does. That matters in the far north, where 40 km due east turns the bearing by one degree.
 - **The chart** comes in tiles. Those round the boat are fetched before you need them, and dropped when they are far behind.
-- **Sky:** 2080 stars, five planets, the sun and the moon stand where they do at the chosen time and place. The tests compare them with JPL Horizons and the US Naval Observatory: stars and moon are within 0.05 degree.
+- **Sky:** 2080 stars, five planets, the sun and the moon stand where they do at the chosen time and place. The tests compare them with JPL Horizons and the US Naval Observatory: stars and moon are within 0.05 degree. 42 stars and 54 parts of constellations have names.
 - **Darkness:** the height of the sun and the moon decide how bright the sky is. A light must be stronger to be seen against a bright sky, by the formula of IALA Recommendation E-200-2.
-- **Water:** what you hear at the hull is a real wooden boat, [swaying in the water at Šlavantai in Lithuania](https://archive.org/details/aporee_49679_56648) and recorded through its planks by Marius Paulikas. The soft swell under it, the engine and the foghorn are made by code.
+- **Water:** what you hear at the hull is a real wooden boat, [swaying in the water at Šlavantai in Lithuania](https://archive.org/details/aporee_49679_56648) and recorded through its planks by Marius Paulikas. The soft swell under it and the foghorn are made by code.
 
 ## What is real and what is not
 
@@ -69,12 +74,13 @@ If it is day in Norway when you open the page, you start at the coming midnight,
 | `src/fyr.js` | optics and geometry, without DOM |
 | `src/sky.js` | places and brightness in the sky, without DOM |
 | `src/skyview.js` | draws the sky, and its light on the water |
-| `src/sound.js` | water, engine and foghorn, with Web Audio |
+| `src/sound.js` | water and foghorn, with Web Audio |
+| `src/game.js` | "Where am I?" |
 | `src/controls.js`, `controls.css` | time, sound and small screens |
 | `src/coast.js` | fetches and drops the tiles round the boat, without DOM |
 | `src/chart.js` | the chart |
 | `src/places.js` | where you can start |
-| `src/main.js` | drawing and steering |
+| `src/main.js` | drawing and looking around |
 | `data/` | lights, terrain, sky and water, ready to use |
 | `tools/build_data.py` | makes the lights and the terrain, with Python's standard library only |
 | `tools/build_sky.py` | makes the sky, and needs ffmpeg |

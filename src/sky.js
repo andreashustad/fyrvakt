@@ -338,7 +338,7 @@
   }
 
   globalThis.Sky = {
-    at, noon, nightOf, midnight, startTime, NORWAY, catalogue, milkyWay, starColour, ramp,
+    vector, at, noon, nightOf, midnight, startTime, NORWAY, catalogue, milkyWay, starColour, ramp,
     refracted, direction, extinction, airmass, luminance, lightThreshold, faintest,
   };
 })();

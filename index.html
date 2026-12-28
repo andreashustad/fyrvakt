@@ -20,7 +20,7 @@
     </aside>
 
     <section id="chartBox" aria-label="Chart">
-      <canvas id="chart" role="img" aria-label="Chart with the boat and the lights. Click open water to move the boat, drag to move the chart, scroll to zoom."></canvas>
+      <canvas id="chart" role="img" aria-label="Chart with the boat and the lights. Click open water or drag the boat to move it, drag the chart to move that, scroll to zoom."></canvas>
       <a id="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
       <div class="group">
         <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
@@ -36,31 +36,37 @@
     <p id="message" role="status"></p>
 
     <div id="helm">
+      <section id="game" aria-label="Where am I?" hidden>
+        <p id="gameText" role="status"></p>
+        <div class="group">
+          <button type="button" id="guess">I am here</button>
+          <button type="button" id="hint">Hint</button>
+          <button type="button" id="giveUp">Give up</button>
+          <button type="button" id="again">Another one</button>
+          <button type="button" id="level"></button>
+          <button type="button" id="close">Stay here</button>
+        </div>
+      </section>
       <dl>
-        <div><dt>Heading</dt><dd id="heading"></dd></div>
-        <div><dt>Speed</dt><dd id="speed"></dd></div>
+        <div><dt>Looking</dt><dd id="heading"></dd></div>
         <div><dt>Position</dt><dd id="position"></dd></div>
         <div><dt id="timeLabel">Time now</dt><dd id="time"></dd></div>
       </dl>
-      <div class="group" id="steer">
-        <button type="button" id="port">Port</button>
-        <button type="button" id="starboard">Starboard</button>
-        <button type="button" id="slower">Slower</button>
-        <button type="button" id="faster">Faster</button>
-      </div>
       <div class="group" id="views">
         <button type="button" id="binoculars" aria-pressed="false">Binoculars</button>
         <button type="button" id="names" aria-pressed="false">Names</button>
+        <button type="button" id="stars" aria-pressed="true">Stars</button>
         <button type="button" id="list" aria-pressed="false">Lights</button>
         <button type="button" id="map" aria-pressed="true">Chart</button>
         <button type="button" id="more" aria-expanded="false" aria-controls="settings">More</button>
+        <button type="button" id="where" aria-pressed="false">Where am I?</button>
       </div>
       <div id="settings">
         <div class="group">
           <button type="button" id="pause">Pause</button>
           <button type="button" id="help">Help</button>
         </div>
-        <div class="group">
+        <div class="group" id="startFrom">
           <label for="place">Start from</label>
           <select id="place"></select>
           <label for="visibility">Visibility</label>
@@ -87,33 +93,33 @@
 
   <dialog id="about" aria-labelledby="aboutTitle">
     <h2 id="aboutTitle">Fyrvakt</h2>
-    <p>You are in a small open boat, eyes three metres above the water. Each light is a real one, in its true direction, with its own pattern. Sail, and colours change as you cross from one sector to the next.</p>
+    <p>You are in a small open boat, eyes three metres above the water. Each light is a real one, in its true direction, with its own pattern. Drag the boat in the chart, and colours change as you cross from one sector to the next.</p>
     <table>
       <caption class="visually-hidden">Keys</caption>
       <tbody>
-        <tr><th scope="row">Arrow left, right</th><td>Steer</td></tr>
-        <tr><th scope="row">Arrow up, down</th><td>Faster, slower</td></tr>
-        <tr><th scope="row">Drag, or Shift and arrows</th><td>Look around, and up at the sky</td></tr>
+        <tr><th scope="row">Drag, or the arrows</th><td>Look around, and up at the sky</td></tr>
         <tr><th scope="row">Scroll, pinch, or B</th><td>Binoculars</td></tr>
-        <tr><th scope="row">Click a light</th><td>Name it</td></tr>
-        <tr><th scope="row">N, L, M, P</th><td>All names, list, chart, pause</td></tr>
-        <tr><th scope="row">Click the chart</th><td>Move the boat there</td></tr>
+        <tr><th scope="row">Click a light or a star</th><td>Name it. For a star, how high it stands as well</td></tr>
+        <tr><th scope="row">N, T, L, M, P</th><td>Names of lights, stars and their figures, list, chart, pause</td></tr>
+        <tr><th scope="row">Click the chart, or drag the boat in it</th><td>Move the boat</td></tr>
         <tr><th scope="row">Drag, scroll the chart</th><td>Move and zoom it: it covers the whole Norwegian coast</td></tr>
         <tr><th scope="row">Find a light</th><td>Sail to a light by its name</td></tr>
         <tr><th scope="row">Night, Hour, Now</th><td>Choose the time of the sky, by Norwegian clocks</td></tr>
-        <tr><th scope="row">Sound</th><td>Water against the hull, swell and engine, and foghorns when the visibility is 3 nm or less</td></tr>
+        <tr><th scope="row">Where am I?</th><td>Wake up somewhere on the coast, and find the place from the lights and the stars. The North Star stands as high as your latitude</td></tr>
+        <tr><th scope="row">Sound</th><td>Water against the hull and swell, and foghorns when the visibility is 3 nm or less</td></tr>
       </tbody>
     </table>
     <h3>What is real and what is not</h3>
     <p>Positions, colours, sectors, heights, ranges and rhythms come from OpenStreetMap, and so does the coastline. The heights of the land come from a model in cells of about 76 metres, so peaks are a little rounded. There are no depths, bridges or tides: the boat floats wherever the map has sea. Lights blink at the right rhythm, but when each cycle starts is made up. Values missing from the data are assumed, and the Lights panel says which. Not for navigation.</p>
     <p>The stars, the planets, the moon and the sun stand where they do at that time and place. In daylight and twilight a light must be far stronger to be seen, so the weak ones are gone. There are no clouds.</p>
     <p class="credit">Water against a wooden boat recorded by Marius Paulikas at Šlavantai, Lithuania, for radio aporee, public domain.</p>
-    <p class="credit">Stars from the HYG database by David Nash, CC BY-SA 4.0. Milky Way from Deep Star Maps, NASA/Goddard Space Flight Center Scientific Visualization Studio.</p>
+    <p class="credit">Stars from the HYG database by David Nash, CC BY-SA 4.0. Constellations from d3-celestial by Olaf Frohn, BSD licence. Milky Way from Deep Star Maps, NASA/Goddard Space Flight Center Scientific Visualization Studio.</p>
     <p class="credit">Lights and coastline © OpenStreetMap contributors, ODbL. Terrain tiles by Mapzen (Tilezen Joerd): Norway terrain data © Kartverket; ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736; Europe terrain data produced using Copernicus data and information funded by the European Union, EU-DEM layers; ETOPO1 from the U.S. National Oceanic and Atmospheric Administration; SRTM and GMTED2010 courtesy of the U.S. Geological Survey.</p>
     <form method="dialog"><button>Back to the boat</button></form>
   </dialog>
 
   <script src="data/sky.js"></script>
+  <script src="data/figures.js"></script>
   <script src="src/places.js"></script>
   <script src="src/fyr.js"></script>
   <script src="src/coast.js"></script>
@@ -122,6 +128,7 @@
   <script src="src/skyview.js"></script>
   <script src="src/sound.js"></script>
   <script src="src/controls.js"></script>
+  <script src="src/game.js"></script>
   <script src="src/main.js"></script>
 </body>
 </html>

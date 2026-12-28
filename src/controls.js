@@ -94,13 +94,14 @@
       if (SMALL.matches) $('more').focus();
     });
     if (SMALL.matches && isOpen('map')) $('map').click();
-    // Holding a steering button must not open the menu of the browser.
-    $('port').parentElement.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
   globalThis.Controls = {
     time,
     choose,
+    // For the game. A small screen has no room for these and the view, so there the visitor opens them.
+    openChart() { if (!isOpen('map')) $('map').click(); },
+    openPanels() { for (const id of ['list', 'map']) if (isOpen(id) === SMALL.matches) $(id).click(); },
     // Returns what to tell the visitor, if anything.
     begin(boat, now, onChange) {
       clock = now;

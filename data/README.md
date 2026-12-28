@@ -2,6 +2,12 @@
 
 These files are not covered by the licence of the code. `tools/build_data.py` made the lights and the terrain, and `tools/build_sky.py` made the sky.
 
+## figures.js
+
+**The constellations** and their names come from [d3-celestial](https://github.com/ofrohn/d3-celestial) by Olaf Frohn. Its licence is at the end of this page. What was changed: only what rises on the Norwegian coast is kept, and a few names are spelled another way.
+
+**The names of the stars** come from the HYG database, see below.
+
 ## sky.js
 
 Two things are packed in this file.
@@ -59,3 +65,18 @@ What was changed: 90 seconds are kept and made into a loop, the rumble below 90 
 - Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey
 
 The full list and the terms of each source are in [attribution.md](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) in that project.
+
+## The licence of d3-celestial
+
+Copyright (c) 2015, Olaf Frohn
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
