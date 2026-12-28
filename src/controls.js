@@ -51,12 +51,14 @@
 
   // ---------- sound ----------
 
+  const SILENT = 'The sound could not be fetched. Press Sound to try again.';
   function turnSound(on) {
     $('sound').setAttribute('aria-pressed', String(on));
+    if ($('message').textContent === SILENT) $('message').textContent = '';
     Sound.turn(on).catch((e) => {
       console.warn('No sound:', e.message);
       $('sound').setAttribute('aria-pressed', 'false');
-      $('message').textContent = 'The sound could not be fetched. Press Sound to try again.';
+      $('message').textContent = SILENT;
     });
   }
   // Whoever pulls up the volume wants to hear something. On release, because browsers start sound only after a tap.
