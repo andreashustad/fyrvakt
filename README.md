@@ -52,7 +52,7 @@ If it is day in Norway when you open the page, you start at the coming midnight,
 - **The chart** comes in tiles. Those round the boat are fetched before you need them, and dropped when they are far behind.
 - **Sky:** 2080 stars, five planets, the sun and the moon stand where they do at the chosen time and place. The tests compare them with JPL Horizons and the US Naval Observatory: stars and moon are within 0.05 degree.
 - **Darkness:** the height of the sun and the moon decide how bright the sky is. A light must be stronger to be seen against a bright sky, by the formula of IALA Recommendation E-200-2.
-- **Water:** the sound is built from thousands of air bubbles that ring at the pitch their size gives them ([Minnaert's formula](https://gamma.cs.unc.edu/SoundingLiquids/soundingliquids.pdf)), with splashes and a hollow hull. The balance between low and high tones, and how much they flicker, was set by measuring field recordings of calm water from [Tromsø](https://archive.org/details/aporee_65135_75229), [Sveio](https://archive.org/details/aporee_14768_17226), [a boat in Estonia](https://archive.org/details/aporee_6706_8268) and five other places. No recording is played.
+- **Water:** what you hear at the hull is a real wooden boat, [swaying in the water at Šlavantai in Lithuania](https://archive.org/details/aporee_49679_56648) and recorded through its planks by Marius Paulikas. The soft swell under it, the engine and the foghorn are made by code.
 
 ## What is real and what is not
 
@@ -69,16 +69,16 @@ If it is day in Norway when you open the page, you start at the coming midnight,
 | `src/fyr.js` | optics and geometry, without DOM |
 | `src/sky.js` | places and brightness in the sky, without DOM |
 | `src/skyview.js` | draws the sky, and its light on the water |
-| `src/water.js` | the sounds of water and wind as numbers, without DOM |
-| `src/sound.js` | plays them, with engine and foghorn, with Web Audio |
+| `src/sound.js` | water, engine and foghorn, with Web Audio |
 | `src/controls.js`, `controls.css` | time, sound and small screens |
 | `src/coast.js` | fetches and drops the tiles round the boat, without DOM |
 | `src/chart.js` | the chart |
 | `src/places.js` | where you can start |
 | `src/main.js` | drawing and steering |
-| `data/` | lights, terrain and sky, ready to use |
+| `data/` | lights, terrain, sky and water, ready to use |
 | `tools/build_data.py` | makes the lights and the terrain, with Python's standard library only |
 | `tools/build_sky.py` | makes the sky, and needs ffmpeg |
+| `tools/build_sound.mjs` | makes the two loops of water, and needs ffmpeg |
 | `tests/` | run with `node --test`, in Node 22 or newer |
 
 To build the data again, run `python3 -I tools/build_data.py CACHE_FOLDER data`. It downloads what is missing in the cache folder: about 1.7 GB the first time, and more than half of that is the coastline of the world. Delete a file in the cache to get a fresh one. The script reports what it dropped, corrected and assumed.

@@ -38,6 +38,14 @@ These files are a derived database and are under the same licence. If you use th
 
 What was changed: only lights in the area are kept, floodlights and duplicates are left out, rhythms are turned into lists of light and dark, heights that have lost their decimal point are divided by ten, and missing values are filled in. Whatever is assumed is marked with `as`.
 
+## Water: sound/
+
+**boat.mp3** is a piece of [A boat swaying in the water](https://archive.org/details/aporee_49679_56648), recorded by Marius Paulikas at Šlavantai, Lithuania, with contact microphones on a wooden boat, and published on the sound map radio aporee. It is marked as [public domain](https://creativecommons.org/publicdomain/mark/1.0/) there, as read on 28 December 2026.
+
+What was changed: 90 seconds are kept and made into a loop, the rumble below 90 Hz and the top are taken away, and the strength is evened out.
+
+**swell.mp3** is made by `tools/build_sound.mjs` and holds no recording.
+
 ## Land: fine/, coarse/ and overview.bin
 
 **The coastline** also comes from OpenStreetMap, by way of the [land polygons](https://osmdata.openstreetmap.de/data/land-polygons.html) of osmdata.openstreetmap.de. It decides what is sea and what is land in these files, so the ODbL above applies to them too.

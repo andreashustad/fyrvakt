@@ -52,8 +52,12 @@
   // ---------- sound ----------
 
   function turnSound(on) {
-    Sound.turn(on);
     $('sound').setAttribute('aria-pressed', String(on));
+    Sound.turn(on).catch((e) => {
+      console.warn('No sound:', e.message);
+      $('sound').setAttribute('aria-pressed', 'false');
+      $('message').textContent = 'The sound could not be fetched. Press Sound to try again.';
+    });
   }
   // Whoever pulls up the volume wants to hear something. On release, because browsers start sound only after a tap.
   $('volume').addEventListener('change', (e) => { if (Number(e.target.value) > 0) turnSound(true); });
